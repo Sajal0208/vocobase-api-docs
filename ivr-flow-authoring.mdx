@@ -39,7 +39,7 @@ This page covers the endpoints. For the blocks and rules, see [IVR Flow JSON Ref
 
 **Draft and published version.** You edit the draft. Publishing freezes it as a new numbered version, and calls run the latest published version. The call time limit (`settings`) is the exception: it belongs to the flow, so a change applies to every call that starts after you save it, without publishing.
 
-**Some requests are slow.** Publish and test-version make the audio for every line, which can take a while on a big flow. Set your client's timeout for them to 2 minutes. We stop after 4 minutes with `503 PUBLISH_TIMEOUT`, and then nothing is published. See [If a request times out](#if-a-request-times-out).
+**Some requests are slow.** Publish and test-version make the audio for every line, which can take a while on a big flow. Set your client's timeout for them to 250 seconds, just longer than ours. We stop after 4 minutes with `503 PUBLISH_TIMEOUT`, and then nothing is published. See [If a request times out](#if-a-request-times-out).
 
 **Keep the flow ID.** `GET /ivr-flows` lists published flows only. The answer to `POST /ivr-flows` is where you get the ID of a new flow, so store it.
 
@@ -330,7 +330,7 @@ curl -X POST https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-1
   -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
   -H "Content-Type: application/json" \
   -H "X-End-Customer-Id: customer-42" \
-  --max-time 120 \
+  --max-time 250 \
   -d '{ "updatedAt": "2026-12-24T09:41:12.503Z" }'
 ```
 
