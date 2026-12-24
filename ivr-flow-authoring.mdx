@@ -39,7 +39,7 @@ This page covers the endpoints. For the blocks and rules, see [IVR Flow JSON Ref
 
 **Draft and published version.** You edit the draft. Publishing freezes it as a new numbered version, and calls run the latest published version. The call time limit (`settings`) is the exception: it belongs to the flow, so a change applies to every call that starts after you save it, without publishing.
 
-**Some requests are slow.** Publish and test-version make the audio for every line, which can take a while on a big flow. Set your client's timeout for them to 2 minutes. See [If a request times out](#if-a-request-times-out).
+**Some requests are slow.** Publish and test-version make the audio for every line, which can take a while on a big flow. Set your client's timeout for them to 2 minutes. We stop after 4 minutes with `503 PUBLISH_TIMEOUT`, and then nothing is published. See [If a request times out](#if-a-request-times-out).
 
 **Keep the flow ID.** `GET /ivr-flows` lists published flows only. The answer to `POST /ivr-flows` is where you get the ID of a new flow, so store it.
 
@@ -311,7 +311,7 @@ If your API answers with an error, or doesn't answer, the request to us still su
 - `ok: false` with a `status`: your API answered, but not with a 2xx status. Redirects are not followed.
 - `ok: false` with an `error` and no `status`: no answer in the block's `timeoutMs`, no connection, or an answer over 256 KB.
 
-`body` is parsed JSON, or text when the answer is not JSON. Text over 65,536 characters is cut and `truncated` is `true`. `ok` doesn't check that the block's response fields are in the answer.
+`body` is parsed JSON, or text when the answer is not JSON. Text over 65,536 characters is cut and `truncated` is `true`. `ok` doesn't check that the block's response fields are in the answer. If your API repeats a saved header value of 6 characters or more, the answer shows `••••••` in its place.
 
 <Warning>
   This is a real request. If the block sends a `POST` that books an order, testing it books an order.
@@ -370,7 +370,7 @@ An empty `validation.errors` on the draft doesn't promise that publishing will w
 
 Publish and test-version may still be working when your client gives up. Don't send them again right away.
 
-- **Publish:** wait a little, then read the flow with `GET /ivr-flows/{flowId}`. If `published_version` went up, it worked. If it didn't after a few minutes, publish again. Each publish makes a new version, even when nothing changed.
+- **Publish:** wait a little, then read the flow with `GET /ivr-flows/{flowId}`. If `published_version` went up, it worked. If it hasn't 5 minutes after you sent the request, it no longer will: publish again. Each publish makes a new version, even when nothing changed.
 - **Test version:** the flow doesn't show test versions, so wait a minute and send the request again. The audio already made is kept, so the second try is quicker.
 - **Save:** read the draft. If your change is there, it worked: go on with its `updatedAt`.
 - **Create:** the flow may exist, and then the same name returns `409 NAME_TAKEN`. Unpublished flows aren't listed over the API, so look in the dashboard or use another name.
@@ -499,3 +499,4 @@ Errors have the usual shape, `{ "success": false, "error": { "code", "message" }
 | `429` | `RATE_LIMITED` | All | Too many requests. See [Rate limits](#rate-limits). |
 | `500` | `INTERNAL_ERROR` | All | An error on our side. Try again; if it stays, contact support. |
 | `502` | `TTS_UNAVAILABLE` | Preview, publish, test-version | Audio can't be made right now. Try again in a minute or two. |
+| `503` | `PUBLISH_TIMEOUT` | Publish, test-version | It took over 4 minutes, so we stopped. Nothing was published. Try again: the audio that is ready is reused. |

@@ -11464,7 +11464,7 @@
       "post": {
         "operationId": "publishIvrFlow",
         "summary": "Publish the draft",
-        "description": "Freezes the draft as a new numbered version; calls run it from then on. This makes audio and can be slow: allow up to 2 minutes, and don't repeat it blindly after a timeout. Read `published_version` from `GET /ivr-flows/{flowId}` instead. Requires IVR Flows to be enabled on the account.",
+        "description": "Freezes the draft as a new numbered version; calls run it from then on. This makes audio and can be slow: allow up to 2 minutes, and don't repeat it blindly after a timeout. After 4 minutes we stop with `503 PUBLISH_TIMEOUT`. Read `published_version` from `GET /ivr-flows/{flowId}` instead. Requires IVR Flows to be enabled on the account.",
         "tags": [
           "IVR Flows"
         ],
@@ -11779,6 +11779,28 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "`PUBLISH_TIMEOUT`: it took over 4 minutes, so we stopped. Nothing was published. Try again: the audio that is ready is reused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "late": {
+                    "summary": "Took too long",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PUBLISH_TIMEOUT",
+                        "message": "Publishing took too long. Nothing was published. Try again; the audio that is ready is reused."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -11787,7 +11809,7 @@
       "post": {
         "operationId": "createIvrTestVersion",
         "summary": "Freeze the draft for a test call",
-        "description": "Step 1 of 2 of a test call. Freezes the draft as a test version; it publishes nothing and calls nobody. Then send `version_id` as `test_version_id` to `POST /ivr-flows/{flowId}/calls`. This makes audio and can be slow: allow up to 2 minutes, and don't repeat it blindly after a timeout. A repeat is quicker, as the audio made so far is kept. Requires IVR Flows to be enabled on the account.",
+        "description": "Step 1 of 2 of a test call. Freezes the draft as a test version; it publishes nothing and calls nobody. Then send `version_id` as `test_version_id` to `POST /ivr-flows/{flowId}/calls`. This makes audio and can be slow: allow up to 2 minutes, and don't repeat it blindly after a timeout. After 4 minutes we stop with `503 PUBLISH_TIMEOUT`. A repeat is quicker, as the audio made so far is kept. Requires IVR Flows to be enabled on the account.",
         "tags": [
           "IVR Flows"
         ],
@@ -12103,6 +12125,28 @@
                       "error": {
                         "code": "TTS_UNAVAILABLE",
                         "message": "Voice generation is unavailable right now; try again"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`PUBLISH_TIMEOUT`: it took over 4 minutes, so we stopped. Nothing was published. Try again: the audio that is ready is reused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "late": {
+                    "summary": "Took too long",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PUBLISH_TIMEOUT",
+                        "message": "Publishing took too long. Nothing was published. Try again; the audio that is ready is reused."
                       }
                     }
                   }
@@ -12500,7 +12544,7 @@
                           "type": "integer"
                         },
                         "body": {
-                          "description": "The answer: parsed JSON, or text."
+                          "description": "The answer: parsed JSON, or text. Saved header values of 6 characters or more are hidden."
                         },
                         "truncated": {
                           "type": "boolean",
