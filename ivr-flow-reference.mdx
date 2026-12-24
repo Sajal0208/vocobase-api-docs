@@ -5,7 +5,7 @@ description: "Every block, field, exit and limit of an IVR flow, with the rules 
 
 # IVR Flow JSON Reference
 
-This page lists every field of an [IVR flow](/ivr-flows): the blocks, what each one says and does, its exits, the allowed values, and the rules the dashboard checks before you can publish. The editor saves your canvas in this format; each field below is what an editor setting stores, and the **In the editor** column names that setting.
+This page lists every field of an [IVR flow](/ivr-flows): the blocks, what each one says and does, its exits, the allowed values, and the rules a flow must pass before you can publish it. The editor saves your canvas in this format; each field below is what an editor setting stores, and the **In the editor** column names that setting. You send the same format when you [build flows over the API](/ivr-flow-authoring).
 
 A flow is a graph of blocks (`nodes`) joined by arrows (`edges`). Each arrow leaves a block through a named exit and points at another block. A block has at most one arrow per exit.
 
@@ -19,7 +19,7 @@ A flow is a graph of blocks (`nodes`) joined by arrows (`edges`). Each arrow lea
 }
 ```
 
-`version` is always `1`. Every block has an `id` that is unique in the flow; arrows refer to blocks by `id`. An `id` is non-empty text of up to 64 characters. Use letters, digits, `_` and `-`: the editor creates ids that way, and Build with AI only accepts ids made of them. Every block except Start also has a `name`, shown as **Name** in the editor (see [Names and limits](#names-and-limits)).
+`version` is always `1`. A field is required unless the tables below say it is optional; an empty list is still sent as `[]`. Every block has an `id` that is unique in the flow; arrows refer to blocks by `id`. An `id` is non-empty text of up to 64 characters. Use letters, digits, `_` and `-`: the editor creates ids that way, and Build with AI only accepts ids made of them. Every block except Start also has a `name`, shown as **Name** in the editor (see [Names and limits](#names-and-limits)).
 
 <Info>
   **Build with AI.** If your editor shows a **Build with AI** button, its assistant can draft a whole flow or change one for you from a plain description. You review its change on the canvas and click **Apply** to keep it. A few things are always added by hand: secret API headers on Fetch blocks and recorded audio. The flow's language and voice are picked in the editor toolbar. Each message is charged in credits for what it really used, based on the model and thinking level you pick; the panel shows what a message usually costs before you send (see [Billing](/credits)).
@@ -129,7 +129,7 @@ Calls your HTTPS API and reads fields from its JSON answer.
 | `method` | **Method** | `"GET"` or `"POST"`. |
 | `url` | **URL** | Must start with `https://`, up to 2000 characters. Variables may go in the path or query only, never in the scheme, host or port. Private and internal addresses are refused. |
 | `body` | **JSON body** | Optional, `POST` only. JSON as a string, up to 8000 characters. Variables are allowed; their values are JSON-escaped for you. |
-| `headers` | **Headers** | Up to 20 request headers, for example an API key. Header values are entered in the editor and stored encrypted; the flow JSON never shows them in clear. |
+| `headers` | **Headers** | Up to 20 request headers, for example an API key. Header values are stored encrypted, and the flow JSON never shows them in clear. The example above is what you read. Over the API you save a header as `{ key, value }` or `{ key, keep: true }`: see [Secret headers](/ivr-flow-authoring#secret-headers-on-a-fetch-block). |
 | `timeoutMs` | **Timeout (s)** | 1000 to 10000 milliseconds (5000 = 5 seconds, shown as 5 in the editor). |
 | `holdLine` | **Hold line** | Optional. Said while waiting for your API. |
 | `fields` | **Response fields** | At least one and up to 30 response fields, each `{ name, path, type, required }`. |
@@ -220,7 +220,7 @@ Everything a block says (`content`, `fallback`, `prompt`, `noInputLine`, `invali
 | Form | Description |
 |---|---|
 | `{ "kind": "text", "text": "..." }` | A line of up to 2000 characters, spoken in the flow's voice. |
-| `{ "kind": "audio", … }` | A recording. Set by the editor when you upload a recording; keep it as is. |
+| `{ "kind": "audio", "s3Key": "..." }` | A recording. The editor sets it when you upload one. Over the API, use the `s3Key` you get when you [upload a recording](/ivr-flow-authoring#use-a-recording), exactly as it is. |
 
 Text lines, Fetch URLs and Fetch bodies can carry **variables**, written `{{group.field}}` (the IVR Flows page calls them placeholders):
 
@@ -269,7 +269,11 @@ A **slug** is lowercase letters, digits and `_`, starting with a letter, up to 3
 | Fields in the whole flow | 200 |
 | Headers per Fetch block | 20 |
 | Text line | 2000 characters |
-| Call time limit | 30 to 1800 seconds (30 minutes); default 300 (5 minutes). This is a flow setting, not a field of the flow JSON, and the editor has no field for it. To change it, use Build with AI if your editor shows it, or contact Vocobase. |
+| Fetch URL | 2000 characters |
+| Fetch body | 8000 characters |
+| Whole draft as JSON | 512 KB |
+| Flow name | 100 characters |
+| Call time limit | 30 to 1800 seconds (30 minutes); default 300 (5 minutes). This is a flow setting, not a field of the flow JSON, and the editor has no field for it. To change it, set `settings.maxCallSecs` [over the API](/ivr-flow-authoring#3-save-the-draft), use Build with AI if your editor shows it, or contact Vocobase. |
 
 ---
 
@@ -289,6 +293,34 @@ The editor checks these as you build and lists every problem on the block it bel
 - Every AI agent block has an agent picked. When you publish or place a test call, that agent must be an active voice agent on your account.
 - In a flow with an AI agent block, no two values reach the agent under the same name (see [Variables the agent receives](#variables-the-agent-receives)).
 - Names, fields and outcomes follow [Names and limits](#names-and-limits); Fetch URLs and timeouts follow [Fetch](#fetch).
+
+### Problems in a flow
+
+Over the API, each broken rule is one entry in `validation.errors` of the draft, and in `errors` of a `422 GRAPH_INVALID`. An entry has a `code` and a `message`, and `nodeId`, `exit` or `variable` when they apply.
+
+| Code | Meaning |
+|---|---|
+| `NO_START`, `MULTIPLE_START` | A flow needs exactly one Start block. |
+| `NO_END` | There is no End or AI agent block. |
+| `BAD_NAME`, `DUPLICATE_NAME` | A block name is not a slug, or two blocks share one. |
+| `RESERVED_NAME` | The block can't be named `lead` or `call`. |
+| `BAD_FIELD` | A lead or response field has a bad name, or a response field has no path. |
+| `BAD_OUTCOME`, `RESERVED_OUTCOME` | The outcome is not a slug, or is one of the reserved ones. |
+| `EXIT_NOT_CONNECTED` | A required exit has no arrow. |
+| `BAD_EXIT` | An arrow leaves through an exit this block doesn't have. |
+| `DANGLING_EDGE` | An arrow starts or ends at a block that isn't there. |
+| `MENU_NO_KEYS` | A single menu has no key connected. |
+| `BAD_RETRIES`, `COLLECT_BOUNDS` | Retries are not 0 to 5, or the collect lengths are not 1 ≤ min ≤ max ≤ 32. |
+| `FETCH_NO_FIELDS`, `BAD_TIMEOUT` | A Fetch has no response field, or its timeout is not 1 to 10 seconds. |
+| `URL_NOT_HTTPS`, `URL_HOST_VARIABLE`, `URL_BLOCKED` | The Fetch URL is not `https://`, has a variable in the address, or points at a private address. |
+| `UNREACHABLE` | No path from Start leads to this block. |
+| `NO_PATH_TO_END` | No path from this block reaches an End or AI agent block. |
+| `LOOP_WITHOUT_MENU` | A loop doesn't pass through a Menu. |
+| `VAR_UNDEFINED` | A variable isn't available on every path into the block. `variable` names it. |
+| `AI_AGENT_MISSING`, `AI_VAR_CLASH` | No agent is picked, or two values would reach the agent under one name. |
+| `AI_AGENT_NOT_FOUND` | The agent is missing or switched off. Reported when you publish or make a test version; on the draft it is in `warnings`. |
+| `LANGUAGE_UNVERIFIED` | The flow's language isn't available with its voice. Reported only when you publish or make a test version. |
+| `TOO_MANY_ERRORS` | There are more than 500 problems. Fix the listed ones first. |
 
 ---
 
