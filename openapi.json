@@ -11464,7 +11464,7 @@
       "post": {
         "operationId": "publishIvrFlow",
         "summary": "Publish the draft",
-        "description": "Freezes the draft as a new numbered version; calls run it from then on. This makes audio and can be slow: allow up to 2 minutes, and don't repeat it blindly after a timeout. After 4 minutes we stop with `503 PUBLISH_TIMEOUT`. Read `published_version` from `GET /ivr-flows/{flowId}` instead. Requires IVR Flows to be enabled on the account.",
+        "description": "Freezes the draft as a new numbered version; calls run it from then on. This makes audio and can be slow: set your client's timeout to 250 seconds. Don't repeat it blindly after a timeout: read `published_version` from `GET /ivr-flows/{flowId}` instead. After 4 minutes we stop with `503 PUBLISH_TIMEOUT` and nothing is published. Requires IVR Flows to be enabled on the account.",
         "tags": [
           "IVR Flows"
         ],
@@ -11640,7 +11640,7 @@
             }
           },
           "409": {
-            "description": "`DRAFT_CONFLICT`: the draft was saved after the `updatedAt` you sent. `PUBLISH_CONFLICT`: another publish finished at the same time.",
+            "description": "`DRAFT_CONFLICT`: the draft was saved after the `updatedAt` you sent. `PUBLISH_CONFLICT`: another publish finished while this one was running; this one did not go live.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11809,7 +11809,7 @@
       "post": {
         "operationId": "createIvrTestVersion",
         "summary": "Freeze the draft for a test call",
-        "description": "Step 1 of 2 of a test call. Freezes the draft as a test version; it publishes nothing and calls nobody. Then send `version_id` as `test_version_id` to `POST /ivr-flows/{flowId}/calls`. This makes audio and can be slow: allow up to 2 minutes, and don't repeat it blindly after a timeout. After 4 minutes we stop with `503 PUBLISH_TIMEOUT`. A repeat is quicker, as the audio made so far is kept. Requires IVR Flows to be enabled on the account.",
+        "description": "Step 1 of 2 of a test call. Freezes the draft as a test version; it publishes nothing and calls nobody. Then send `version_id` as `test_version_id` to `POST /ivr-flows/{flowId}/calls`. This makes audio and can be slow: set your client's timeout to 250 seconds, and don't repeat it blindly after a timeout. After 4 minutes we stop with `503 PUBLISH_TIMEOUT`. A repeat is quicker, as the audio made so far is kept. Requires IVR Flows to be enabled on the account.",
         "tags": [
           "IVR Flows"
         ],

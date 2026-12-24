@@ -486,7 +486,7 @@ Errors have the usual shape, `{ "success": false, "error": { "code", "message" }
 | `404` | `NOT_FOUND` | All | No flow or recording with this ID on your account. |
 | `409` | `NAME_TAKEN` | Create, save | Another flow on your account has this name. |
 | `409` | `DRAFT_CONFLICT` | Save, publish, test-version | The draft was saved after the `updatedAt` you sent. Read it again. |
-| `409` | `PUBLISH_CONFLICT` | Publish | Another publish of this flow finished at the same time. Read the flow, then publish again if you still need to. |
+| `409` | `PUBLISH_CONFLICT` | Publish | Another publish of this flow finished while this one was running. This one did not go live. Read the flow, then publish again if you still need to. |
 | `409` | `FLOW_IN_USE` | Delete | A phone number or a campaign uses the flow. They are listed in `errors`. |
 | `413` | `PAYLOAD_TOO_LARGE` | All | The request body is over 1 MB. |
 | `422` | `GRAPH_INVALID` | Publish, test-version | The flow breaks a rule. Each [problem](/ivr-flow-reference#problems-in-a-flow) is in `errors`. |
