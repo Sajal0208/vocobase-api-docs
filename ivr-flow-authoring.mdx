@@ -1,0 +1,502 @@
+---
+title: "Build IVR Flows over the API"
+description: "Create, save, test and publish IVR flows from your own system, and upload recordings for them"
+---
+
+# Build IVR Flows over the API
+
+Everything the dashboard editor does to a flow, your system can do too: create a flow, save its draft, listen to a line, try a Fetch, place a test call, publish. Use it to put a flow editor inside your own product or to generate flows from code.
+
+This page covers the endpoints. For the blocks and rules, see [IVR Flow JSON Reference](/ivr-flow-reference). To call people with a published flow, see [IVR Flows](/ivr-flows).
+
+<Info>
+  These endpoints are part of IVR Flows, which is enabled per account. Until it is, they return `403 IVR_FLOWS_DISABLED`. Contact Vocobase to turn it on and set your prices.
+</Info>
+
+| Endpoint | What it does |
+|---|---|
+| `GET /ivr-flows/voices` | Voices a flow can use |
+| `GET /ivr-flows/meta` | Voice models and your prices, languages, limits, defaults |
+| `POST /ivr-flows` | Create a flow |
+| `GET /ivr-flows/{flowId}/draft` | Read the draft |
+| `PUT /ivr-flows/{flowId}/draft` | Save the draft |
+| `POST /ivr-flows/{flowId}/preview` | Hear one line |
+| `POST /ivr-flows/{flowId}/test-api` | Run one Fetch block |
+| `POST /ivr-flows/{flowId}/test-version` | Freeze the draft for a [test call](/ivr-flows#test-a-draft-with-a-real-call) |
+| `POST /ivr-flows/{flowId}/publish` | Publish the draft |
+| `POST /ivr-flows/audio`, `POST /ivr-flows/audio/{audioId}/confirm` | Upload a recording |
+| `DELETE /ivr-flows/{flowId}` | Delete a flow |
+
+---
+
+## Before you start
+
+**Names are camelCase here.** Request bodies on this page use camelCase: `voiceId`, `updatedAt`, `nodeId`, `fileName`. The calls endpoint (`POST /ivr-flows/{flowId}/calls`) uses snake_case, like the rest of the API.
+
+<Warning>
+  A field in the wrong case is ignored, not refused. `updated_at` is never read. On publish and test-version, where `updatedAt` is optional, sending `updated_at` means **no check at all**.
+</Warning>
+
+**Draft and published version.** You edit the draft. Publishing freezes it as a new numbered version, and calls run the latest published version. The call time limit (`settings`) is the exception: it belongs to the flow, so a change applies to every call that starts after you save it, without publishing.
+
+**Some requests are slow.** Publish and test-version make the audio for every line, which can take a while on a big flow. Set your client's timeout for them to 250 seconds, just longer than ours. We stop after 4 minutes with `503 PUBLISH_TIMEOUT`, and then nothing is published. See [If a request times out](#if-a-request-times-out).
+
+**Keep the flow ID.** `GET /ivr-flows` lists published flows only. The answer to `POST /ivr-flows` is where you get the ID of a new flow, so store it.
+
+---
+
+## 1. Pick a voice and a language
+
+```bash
+curl https://api.vocobase.com/api/v2/ivr-flows/voices \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012"
+```
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "b1234567-abcd-1234-abcd-123456789012",
+      "display_name": "Asha",
+      "language": "hi",
+      "gender": "female",
+      "is_cloned": false,
+      "model": "standard"
+    }
+  ]
+}
+```
+
+`id` is the `voiceId` of a flow. `gender` can be `null`. `is_cloned` is `true` for a voice cloned on your account. `model` is `standard` or `premium` and sets the price of the flow's calls. Only voices of a model that has a price on your account are listed.
+
+```bash
+curl https://api.vocobase.com/api/v2/ivr-flows/meta \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012"
+```
+
+| Field | Description |
+|---|---|
+| `models[]` | `{ id, label, available, price }`. `available` is `true` when the model has a price on your account. `price` is `{ pulseSeconds, creditsPerPulse }`, or `null`. |
+| `languages[]` | `{ code, label, verified, models }`. `models` says, for each voice model, whether a flow in this language can be published: `{ "standard": true, "premium": false }`. `verified` is `true` when at least one model can. |
+| `carriers` | Carriers IVR flows can call over now, in capitals, for example `["VOICELINK"]`. The `provider` field of a call takes them in lowercase. |
+| `limits` | The size limits of a flow. See [Names and limits](/ivr-flow-reference#names-and-limits). |
+| `defaults.settings` | The settings a new flow starts with. |
+
+Use a language `code` from this list as it is. A code like `en-IN` can be saved, but such a flow can't be published.
+
+---
+
+## 2. Create the flow
+
+```bash
+curl -X POST https://api.vocobase.com/api/v2/ivr-flows \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Bill reminder",
+    "language": "en",
+    "voiceId": "b1234567-abcd-1234-abcd-123456789012"
+  }'
+```
+
+All three fields are required. `name` is up to 100 characters and unique on your account; a name in use returns `409 NAME_TAKEN`. A voice that isn't in the voices list returns `400 VOICE_UNAVAILABLE`.
+
+The answer is `201` with the flow. A new flow has a Start block joined to an End block:
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "f1234567-abcd-1234-abcd-123456789012",
+    "name": "Bill reminder",
+    "language": "en",
+    "voiceId": "b1234567-abcd-1234-abcd-123456789012",
+    "voiceModel": "standard",
+    "settings": { "maxCallSecs": 300, "gapMs": 80, "maxSteps": 200 },
+    "publishedVersionId": null,
+    "createdAt": "2026-12-24T09:30:00.000Z",
+    "updatedAt": "2026-12-24T09:30:00.000Z",
+    "draftGraph": {
+      "graph": {
+        "version": 1,
+        "nodes": [
+          { "id": "start", "type": "start", "fields": [] },
+          { "id": "end", "type": "end", "name": "end", "outcome": "done" }
+        ],
+        "edges": [{ "from": "start", "exit": "next", "to": "end" }]
+      },
+      "layout": { "start": { "x": 80, "y": 200 }, "end": { "x": 520, "y": 200 } }
+    },
+    "validation": {
+      "errors": [],
+      "variablesByNode": {
+        "start": [],
+        "end": ["call.call_id", "call.from", "call.session_id", "call.to"]
+      }
+    }
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `updatedAt` | When the draft was last saved. Send it back when you save. |
+| `draftGraph.graph` | The flow: its blocks and arrows. See [IVR Flow JSON Reference](/ivr-flow-reference). |
+| `draftGraph.layout` | Where each block sits on the canvas, by block ID. Only the dashboard editor uses it. |
+| `validation.errors` | What still has to be fixed before publishing. See [Problems in a flow](/ivr-flow-reference#problems-in-a-flow). |
+| `validation.variablesByNode` | The variables each block can use, by block ID. |
+| `publishedVersionId` | ID of the published version, or `null`. |
+
+---
+
+## 3. Save the draft
+
+Read the draft, change it, and send it back with the `updatedAt` you read. The draft is in `draftGraph` when you read it and goes in `draft` when you save it.
+
+This is a complete small flow. It says the amount due, then offers one key:
+
+```bash
+curl -X PUT https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-123456789012/draft \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+  -H "Content-Type: application/json" \
+  -d @draft.json
+```
+
+```json draft.json
+{
+  "updatedAt": "2026-12-24T09:30:00.000Z",
+  "draft": {
+    "graph": {
+      "version": 1,
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start",
+          "fields": [{ "name": "amount", "type": "money", "required": true }]
+        },
+        {
+          "id": "n_menu",
+          "type": "menu",
+          "name": "pay_menu",
+          "mode": "single",
+          "prompt": { "kind": "text", "text": "Your bill of {{lead.amount}} is due. If you have paid, press 1." },
+          "timeoutMs": 6000,
+          "retries": 1
+        },
+        {
+          "id": "n_paid",
+          "type": "end",
+          "name": "paid",
+          "content": { "kind": "text", "text": "Thank you. Goodbye." },
+          "outcome": "paid"
+        },
+        { "id": "n_no_answer", "type": "end", "name": "no_answer", "outcome": "no_response" }
+      ],
+      "edges": [
+        { "from": "start", "exit": "next", "to": "n_menu" },
+        { "from": "n_menu", "exit": "1", "to": "n_paid" },
+        { "from": "n_menu", "exit": "no_input", "to": "n_no_answer" },
+        { "from": "n_menu", "exit": "invalid", "to": "n_no_answer" }
+      ]
+    }
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `updatedAt` | **Required.** The `updatedAt` of the flow you last read or saved. |
+| `draft` | `{ graph, layout? }`. Replaces the whole draft. Without `layout`, the saved block positions are cleared. |
+| `settings` | `maxCallSecs`: call time limit, 30 to 1800 seconds. `gapMs`: pause between the pieces of a spoken line, 0 to 500 milliseconds. A key you leave out keeps its value. `maxSteps` can't be changed. |
+| `name`, `language`, `voiceId` | Same rules as when you create a flow. |
+
+Everything except `updatedAt` is optional, and what you leave out stays as it is. The answer is the saved flow, with a new `updatedAt` for your next save, plus `warnings`.
+
+**An unfinished flow still saves.** Rule problems, like an exit with no arrow, don't stop the save: they come back in `validation.errors`. Only a draft with the wrong shape is refused, with `400 VALIDATION_ERROR` and a message that names the first problem.
+
+**`warnings`** lists problems with AI agent blocks: `AI_AGENT_NOT_FOUND` (the agent is missing or switched off, and publishing will be refused) and `AI_AGENT_LANGUAGE` (the agent doesn't speak the flow's language, which doesn't block). `GET /draft` returns it too.
+
+### Two people saving at once
+
+If the draft was saved by someone else after you read it, the save is refused with `409 DRAFT_CONFLICT` and nothing changes. Read the draft again, apply your change to it, and save with its `updatedAt`. Don't just put the new `updatedAt` on your old draft: that overwrites the other person's work.
+
+### Secret headers on a Fetch block
+
+Header values are secret. When you read a draft, each header has its name and a mask, never the value:
+
+```json
+"headers": [{ "key": "Authorization", "encryptedValue": "••••••" }]
+```
+
+When you save, send each header in one of two forms:
+
+```json
+"headers": [
+  { "key": "Authorization", "keep": true },
+  { "key": "X-Shop", "value": "blue-store" }
+]
+```
+
+- `keep: true` keeps the saved value.
+- `value` sets a new one.
+
+<Warning>
+  You can't send a draft back exactly as you read it if it has headers: the masked form is refused with `400`. Change each saved header to `{ key, keep: true }` first.
+</Warning>
+
+```javascript
+const graph = flow.draftGraph.graph;
+for (const node of graph.nodes) {
+  if (node.type === "fetch") {
+    node.headers = node.headers.map(({ key }) => ({ key, keep: true }));
+  }
+}
+```
+
+`keep` works only while the block's `id`, the header's `key` and the site in the block's `url` stay the same. If the URL now points at another site, the save returns `400 HEADER_VALUE_REQUIRED`: send the value again. This stops a secret saved for one site from being sent to another.
+
+---
+
+## 4. Try it
+
+### Hear a line
+
+`POST /ivr-flows/{flowId}/preview` returns one line of the **saved** draft as sound (`audio/wav`). Errors are JSON as usual.
+
+```bash
+curl -X POST https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-123456789012/preview \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+  -H "Content-Type: application/json" \
+  -H "X-End-Customer-Id: customer-42" \
+  -d '{ "nodeId": "n_menu", "field": "prompt", "sample": { "lead": { "amount": 1250.5 } } }' \
+  -o line.wav
+```
+
+| Field | Description |
+|---|---|
+| `nodeId` | **Required.** The `id` of the block. |
+| `field` | Which line of the block: `content` (default), `fallback`, `prompt`, `noInputLine`, `invalidLine` or `holdLine`. A Menu has no `content`, so send `prompt`. |
+| `sample` | Values for the variables in the line, by group: `{ "lead": { "amount": 1250.5 } }`. `{{call.*}}` variables have sample values already. |
+
+Only text lines can be previewed. For a recording, play your own file. A line can fill in at most 10 values, not counting dates.
+
+### Run a Fetch block
+
+`POST /ivr-flows/{flowId}/test-api` sends the request of one **saved** Fetch block, with its saved headers, and returns what your API answered.
+
+```bash
+curl -X POST https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-123456789012/test-api \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+  -H "Content-Type: application/json" \
+  -H "X-End-Customer-Id: customer-42" \
+  -d '{ "nodeId": "n_loan", "sample": { "lead": { "loan_id": "L-88231" } } }'
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "ok": true,
+    "status": 200,
+    "latencyMs": 212,
+    "body": { "data": { "loan": { "amount": 30000 } } },
+    "truncated": false
+  }
+}
+```
+
+If your API answers with an error, or doesn't answer, the request to us still succeeds with `200`. Check `data.ok`:
+
+- `ok: false` with a `status`: your API answered, but not with a 2xx status. Redirects are not followed.
+- `ok: false` with an `error` and no `status`: no answer in the block's `timeoutMs`, no connection, or an answer over 256 KB.
+
+`body` is parsed JSON, or text when the answer is not JSON. Text over 65,536 characters is cut and `truncated` is `true`. `ok` doesn't check that the block's response fields are in the answer. If your API repeats a saved header value of 6 characters or more, the answer shows `••••••` in its place.
+
+<Warning>
+  This is a real request. If the block sends a `POST` that books an order, testing it books an order.
+</Warning>
+
+### Call a phone
+
+To hear the whole draft on a phone, freeze it with `test-version` and call that version. See [Test a draft with a real call](/ivr-flows#test-a-draft-with-a-real-call).
+
+---
+
+## 5. Publish
+
+```bash
+curl -X POST https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-123456789012/publish \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+  -H "Content-Type: application/json" \
+  -H "X-End-Customer-Id: customer-42" \
+  --max-time 250 \
+  -d '{ "updatedAt": "2026-12-24T09:41:12.503Z" }'
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "e1234567-abcd-1234-abcd-123456789012",
+    "version": 1,
+    "publishedAt": "2026-12-24T09:42:03.118Z"
+  }
+}
+```
+
+`id` is the ID of the new **version**, not of the flow. `warnings` is added only when there are any.
+
+`updatedAt` is optional, but send it: then only the draft you checked can go live. If it was saved since, you get `409 DRAFT_CONFLICT`. Publishing doesn't change the flow's `updatedAt`, so you can go on saving with the one you have.
+
+A flow with problems returns `422 GRAPH_INVALID` and lists them:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "GRAPH_INVALID",
+    "message": "Fix the errors on the canvas first",
+    "errors": [
+      { "code": "EXIT_NOT_CONNECTED", "message": "Connect the \"invalid\" exit", "nodeId": "n_menu", "exit": "invalid" }
+    ]
+  }
+}
+```
+
+An empty `validation.errors` on the draft doesn't promise that publishing will work. Publishing also checks the voice, the language, the AI agents, the recordings, and the campaigns and phone numbers that use the flow.
+
+### If a request times out
+
+Publish and test-version may still be working when your client gives up. Don't send them again right away.
+
+- **Publish:** wait a little, then read the flow with `GET /ivr-flows/{flowId}`. If `published_version` went up, it worked. If it hasn't 5 minutes after you sent the request, it no longer will: publish again. Each publish makes a new version, even when nothing changed.
+- **Test version:** the flow doesn't show test versions, so wait a minute and send the request again. The audio already made is kept, so the second try is quicker.
+- **Save:** read the draft. If your change is there, it worked: go on with its `updatedAt`.
+- **Create:** the flow may exist, and then the same name returns `409 NAME_TAKEN`. Unpublished flows aren't listed over the API, so look in the dashboard or use another name.
+
+---
+
+## Use a recording
+
+A line can play a WAV file instead of speaking text. Uploading takes three steps.
+
+<Steps>
+  <Step title="Start the upload">
+    ```bash
+    curl -X POST https://api.vocobase.com/api/v2/ivr-flows/audio \
+      -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+      -H "Content-Type: application/json" \
+      -H "X-End-Customer-Id: customer-42" \
+      -d '{ "fileName": "welcome.wav", "mimeType": "audio/wav", "fileSize": 482344 }'
+    ```
+
+    `mimeType` must be `audio/wav`. `fileSize` is in bytes, up to 5 MB (5,242,880). `fileName` is up to 200 characters. The answer is `201` with `audioId`, `uploadUrl` and `s3Key`.
+  </Step>
+  <Step title="Send the file">
+    ```bash
+    curl -X PUT "UPLOAD_URL" \
+      -H "Content-Type: audio/wav" \
+      --data-binary @welcome.wav
+    ```
+
+    The `uploadUrl` works for 15 minutes. It is a private link to storage: don't send your API key to it. The `Content-Type` must be exactly `audio/wav`.
+  </Step>
+  <Step title="Confirm it">
+    ```bash
+    curl -X POST https://api.vocobase.com/api/v2/ivr-flows/audio/a1234567-abcd-1234-abcd-123456789012/confirm \
+      -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012"
+    ```
+
+    The answer is `{ audioId, s3Key, status: "READY" }`. A file that is missing, over 5 MB or not an uncompressed WAV returns `400 AUDIO_INVALID`. You can confirm the same recording more than once.
+  </Step>
+</Steps>
+
+Then use the `s3Key`, exactly as you got it, in any line of the flow:
+
+```json
+"content": { "kind": "audio", "s3Key": "S3_KEY_FROM_THE_CONFIRM_ANSWER" }
+```
+
+Saving a draft with a recording that isn't confirmed returns `400 AUDIO_NOT_FOUND`.
+
+---
+
+## Delete a flow
+
+`DELETE /ivr-flows/{flowId}` deletes the flow and all its versions, and returns `204` with no body. It can't be undone. Wait until calls on the flow have ended.
+
+If a phone number or a campaign that can still call uses the flow, you get `409 FLOW_IN_USE`, with each of them in `errors`. Free them first.
+
+---
+
+## Rate limits
+
+The endpoints on this page share a limit of 600 requests per minute per account, separate from the limit of the rest of the API. Five of them also have a lower limit **per end customer**:
+
+| Endpoint | Per minute, per end customer |
+|---|---|
+| `test-api` | 30 |
+| `preview` | 20 |
+| `audio` (start an upload) | 20 |
+| `publish` | 6 |
+| `test-version` | 5 |
+
+Over any limit you get `429 RATE_LIMITED`. Wait a minute, then try again. The per-customer limits send no `Retry-After` header. A publish or test-version that fails still counts.
+
+### X-End-Customer-Id
+
+If you serve several customers with one API key, send this header with your own ID for the customer behind the request:
+
+```
+X-End-Customer-Id: customer-42
+```
+
+Each ID then gets its own share of the limits above, so one busy customer doesn't block the others. There is also a ceiling for the whole account, so many IDs don't add up to unlimited requests.
+
+- The header is optional. Without it, all your requests count as one customer.
+- Use at most 128 characters. A longer value is ignored, as if you hadn't sent it.
+- Use an ID that stays the same for a customer and says nothing about them: not a name, email or phone number.
+- It is only for sharing the limits. It does **not** limit which flows a request can reach. See [Building flows for your own customers](/ivr-flows-for-your-customers).
+
+---
+
+## Error codes
+
+Errors have the usual shape, `{ "success": false, "error": { "code", "message" } }`. Use `code` in your program; the message can change. For errors of the calls endpoint, see [IVR Flows](/ivr-flows#error-codes).
+
+| HTTP Status | Code | Where | Meaning |
+|---|---|---|---|
+| `400` | `VALIDATION_ERROR` | All | A field is missing or wrong, or the draft has the wrong shape. The message says which. |
+| `400` | `INVALID_JSON` | All | The body is not valid JSON. |
+| `400` | `HEADER_VALUE_REQUIRED` | Save | A header has `keep: true`, but the Fetch URL now points at another site. Send the value. |
+| `400` | `VOICE_UNAVAILABLE` | Create, save, preview | The voice isn't one your account can use for IVR flows. Pick one from `GET /ivr-flows/voices`. |
+| `422` | `VOICE_UNAVAILABLE` | Publish, test-version, preview | The flow's voice is no longer available. Pick another. |
+| `400` | `AUDIO_NOT_FOUND` | Save | A recording isn't a confirmed upload on your account. |
+| `422` | `AUDIO_NOT_FOUND` | Publish, test-version | A recording is missing. Upload it again. |
+| `400` | `AUDIO_INVALID` | Confirm | The file isn't uploaded yet, is over 5 MB, or isn't a WAV recording. |
+| `400` | `INVALID_SAMPLE` | Preview, test-api | `sample` has the wrong shape, lacks a value the block needs, or has a value that doesn't fit its field type. |
+| `400` | `NOTHING_TO_PREVIEW` | Preview | No such block, or that `field` has no text line. |
+| `400` | `PREVIEW_TOO_LONG` | Preview | The line fills in more than 10 values. |
+| `400` | `NOT_A_FETCH` | Test-api | No Fetch block with this `nodeId` in the saved draft. |
+| `400` | `URL_BLOCKED` | Test-api | The URL is not a public `https://` address, or has a variable outside the path and query. |
+| `401` | `UNAUTHORIZED` | All | Missing or invalid API key. |
+| `403` | `IVR_FLOWS_DISABLED` | All | IVR Flows is not enabled on this account. |
+| `403` | `FORBIDDEN` | All | The account is not active. |
+| `404` | `NOT_FOUND` | All | No flow or recording with this ID on your account. |
+| `409` | `NAME_TAKEN` | Create, save | Another flow on your account has this name. |
+| `409` | `DRAFT_CONFLICT` | Save, publish, test-version | The draft was saved after the `updatedAt` you sent. Read it again. |
+| `409` | `PUBLISH_CONFLICT` | Publish | Another publish of this flow finished while this one was running. This one did not go live. Read the flow, then publish again if you still need to. |
+| `409` | `FLOW_IN_USE` | Delete | A phone number or a campaign uses the flow. They are listed in `errors`. |
+| `413` | `PAYLOAD_TOO_LARGE` | All | The request body is over 1 MB. |
+| `422` | `GRAPH_INVALID` | Publish, test-version | The flow breaks a rule. Each [problem](/ivr-flow-reference#problems-in-a-flow) is in `errors`. |
+| `422` | `LANGUAGE_UNVERIFIED` | Preview | The voice can't speak the flow's language yet. Publish and test-version report this inside `GRAPH_INVALID`. |
+| `422` | `IVR_PRICING_NOT_CONFIGURED` | Test-version | The account has no IVR price for the flow's voice model. Contact Vocobase. |
+| `422` | `AI_HANDOFF_DISABLED` | Save, publish, test-version | AI agent blocks are switched off for now. On save, only a newly added one is refused. |
+| `422` | `IVR_FLOW_NEEDS_AI_NODE`, `IVR_FLOW_NEEDS_LEAD` | Publish | The flow answers a phone number, and the new version can't. See [IVR Flows](/ivr-flows#errors-when-you-build-publish-or-reuse-a-flow). |
+| `422` | `FLOW_IN_USE` | Publish | A campaign uses the flow, and the new version adds a required lead field its contacts don't have. Make the field optional. |
+| `422` | `TTS_REJECTED` | Preview, publish, test-version | The voice could not say a line. The message quotes the start of it. Reword it. |
+| `429` | `RATE_LIMITED` | All | Too many requests. See [Rate limits](#rate-limits). |
+| `500` | `INTERNAL_ERROR` | All | An error on our side. Try again; if it stays, contact support. |
+| `502` | `TTS_UNAVAILABLE` | Preview, publish, test-version | Audio can't be made right now. Try again in a minute or two. |
+| `503` | `PUBLISH_TIMEOUT` | Publish, test-version | It took over 4 minutes, so we stopped. Nothing was published. Try again: the audio that is ready is reused. |

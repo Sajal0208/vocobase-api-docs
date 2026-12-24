@@ -85,7 +85,9 @@ All error responses follow this format:
 | `400` | `VALIDATION_ERROR` | Request body is missing required fields or contains invalid values. Check the `message` field for details. |
 | `404` | `NOT_FOUND` | The requested resource does not exist or does not belong to your account. |
 | `409` | `CONFLICT` | A resource with the same unique identifier already exists (e.g., duplicate agent name). |
-| `429` | `LIMIT_REACHED` | Rate limit or concurrency limit exceeded. |
+| `413` | `PAYLOAD_TOO_LARGE` | The request body is over 1 MB. Applies to every `/api/v2` endpoint. |
+| `429` | `RATE_LIMITED` | Too many requests. Wait, then try again. |
+| `429` | `LIMIT_REACHED` | A limit of your account, such as concurrent calls, is reached. |
 | `500` | `INTERNAL_ERROR` | An unexpected server error occurred. Retry the request. If the issue persists, contact support. |
 | `502` | `INTERNAL_ERROR` | A downstream service (e.g., telephony provider) failed. Retry the request. |
 

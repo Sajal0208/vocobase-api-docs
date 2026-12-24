@@ -1,15 +1,15 @@
 ---
 title: "IVR Flows"
-description: "Build a keypad IVR in the dashboard, push leads to it over the API, and read what each caller pressed"
+description: "Build a keypad IVR, push leads to it over the API, and read what each caller pressed"
 ---
 
 # IVR Flows
 
 <Tip>New to IVR flows, or not a developer? Start with [IVR Flows: a simple guide](/ivr-flows-guide).</Tip>
 
-An IVR flow is a scripted phone call driven by the keypad. You draw it once in the dashboard: what to say, which keys the caller can press and where each key leads, and which of your APIs to call along the way. A path can also hand the same call to one of your AI agents. Then you push leads to it over the API, one call per lead, run it as a [campaign](/campaigns#run-an-ivr-flow), or let it answer calls to one of your numbers. When a call ends, the `session.completed` webhook tells you which path the caller took, every key they pressed and the outcome the call reached.
+An IVR flow is a scripted phone call driven by the keypad. You draw it once, in the dashboard or [over the API](/ivr-flow-authoring): what to say, which keys the caller can press and where each key leads, and which of your APIs to call along the way. A path can also hand the same call to one of your AI agents. Then you push leads to it over the API, one call per lead, run it as a [campaign](/campaigns#run-an-ivr-flow), or let it answer calls to one of your numbers. When a call ends, the `session.completed` webhook tells you which path the caller took, every key they pressed and the outcome the call reached.
 
-For every field of the flow JSON, see [IVR Flow JSON Reference](/ivr-flow-reference).
+For every field of the flow JSON, see [IVR Flow JSON Reference](/ivr-flow-reference). If your own customers will build flows through you, read [Building IVR Flows for Your Own Customers](/ivr-flows-for-your-customers).
 
 <Info>
   IVR Flows is enabled per account. Until it is, every endpoint below returns `403 IVR_FLOWS_DISABLED`. Contact Vocobase to turn it on; your IVR prices are set at the same time, one per voice model (Standard and Premium).
@@ -34,7 +34,7 @@ Your system                          Vocobase                               Call
 
 ## Build the flow
 
-Flows are built and published in the dashboard under **IVR Flows**. A flow is a graph of blocks joined by exits:
+Build and publish flows in the dashboard under **IVR Flows**, or from your own system with the [authoring endpoints](/ivr-flow-authoring). A flow is a graph of blocks joined by exits:
 
 | Block | What it does | Exits |
 |---|---|---|
@@ -45,15 +45,15 @@ Flows are built and published in the dashboard under **IVR Flows**. A flow is a 
 | **End** | Optionally speaks a closing line, then hangs up with an outcome code you choose (for example `paid`, `info_wrong`). | none |
 | **AI agent** | Optionally speaks a line, then hands the same call to one of your AI agents, which talks with the caller from there. The agent's prompt receives what the flow learned as `{{ivr_lead_<field>}}`, `{{ivr_<block>_<field>}}`, `{{ivr_<menu>_choice}}`, `{{call_from}}` and `{{call_to}}`. See [AI agent](/ivr-flow-reference#ai-agent). | none |
 
-Each flow speaks with one of two voice models, **Standard** or **Premium**, chosen in the dashboard when you build it. The model sets the per-pulse price of the flow's calls, and the API returns it as `voice_model`: the model of the flow's published version, which is what calls speak with and are billed at. A draft you are still editing may use a different model; it takes effect when you publish it. Flows on the previous Premium voices were moved to Standard when Premium moved to its new voices, so `voice_model` reads `standard` for them. They keep the same voice and are billed at your Standard price, which is your previous Premium price unless your account already had a Standard price.
+Each flow speaks with one of two voice models, **Standard** or **Premium**, set by the voice you pick when you build it. The model sets the per-pulse price of the flow's calls, and the API returns it as `voice_model`: the model of the flow's published version, which is what calls speak with and are billed at. A draft you are still editing may use a different model; it takes effect when you publish it. Flows on the previous Premium voices were moved to Standard when Premium moved to its new voices, so `voice_model` reads `standard` for them. They keep the same voice and are billed at your Standard price, which is your previous Premium price unless your account already had a Standard price.
 
 A few rules worth knowing before you design:
 
 - **Lead field types** decide how each value is spoken. A `money` value is read as an amount, a `date` as a day and month, `digits` one digit at a time.
 - **Fetch URLs** must be `https://` with a fixed host. Placeholders are allowed only in the path and query string, never in the scheme, host or port.
 - **Pre-dial Fetch.** Fetch blocks that follow Start directly run *before* the number is dialed. If one fails, the number is never dialed and the call ends as failed (see [Read the result](#read-the-result)), so a caller never hears a half-filled script.
-- **Publishing** freezes the current draft as a new numbered version. Pushed calls always run the latest published version; editing the draft does not affect them until you publish again.
-- Use **Test call** in the editor to ring your own phone on the unpublished draft. Test calls are billed like any IVR call and are marked `is_test: true` in the webhook.
+- **Publishing** freezes the current draft as a new numbered version. Pushed calls always run the latest published version; editing the draft does not affect them until you publish again. The one exception is the call time limit, which applies as soon as it is saved.
+- Use **Test call** in the editor to ring your own phone on the unpublished draft, or [place a test call over the API](#test-a-draft-with-a-real-call). Test calls are billed like any IVR call and are marked `is_test: true` in the webhook.
 - **AI agent blocks** must point at an active voice agent on your account when you publish or place a test call. An agent that speaks none of the flow's language only gets a warning (`AI_AGENT_LANGUAGE`), shown in the editor and on publish; it never blocks. See [Errors when you build, publish or reuse a flow](#errors-when-you-build-publish-or-reuse-a-flow).
 
 ---
@@ -84,11 +84,23 @@ curl https://api.vocobase.com/api/v2/ivr-flows \
         { "name": "due_date", "type": "date", "required": false }
       ]
     }
-  ]
+  ],
+  "next_cursor": null
 }
 ```
 
-Only flows with a published version are listed. `has_ai_agent` is `true` when the published version has an AI agent block (only such a flow can answer inbound calls), and `start_fields` lists the lead fields of the published version. Read one flow to see the lead fields its published version expects:
+Only flows with a published version are listed, newest first. `has_ai_agent` is `true` when the published version has an AI agent block (only such a flow can answer inbound calls), and `start_fields` lists the lead fields of the published version.
+
+**More than one page.** `limit` sets how many flows you get, from 1 to 200 (default 200). When there are more, `next_cursor` is a string: send it as `cursor` to get the next page. On the last page it is `null`.
+
+```bash
+curl "https://api.vocobase.com/api/v2/ivr-flows?limit=50&cursor=f1234567-abcd-1234-abcd-123456789012" \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012"
+```
+
+If the answer is `400 VALIDATION_ERROR` with the message `Unknown cursor`, the cursor is wrong or the flow it points at was deleted since. Start again from the first page, without `cursor`. Don't store cursors for later.
+
+Read one flow to see the lead fields its published version expects:
 
 ```bash
 curl https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-123456789012 \
@@ -154,6 +166,7 @@ A `202` means the call was accepted and queued, not that it was answered. Track 
 | `connection_id` | `string` | Connection of that provider to use. Required only when the account has more than one active connection of that provider. |
 | `data` | `object` | Lead values keyed by the flow's field names. |
 | `client_reference_id` | `string` (≤128 chars) | Your idempotency key. See [Retries and idempotency](#retries-and-idempotency). |
+| `test_version_id` | `string` | Call this test version instead of the published one. See [Test a draft with a real call](#test-a-draft-with-a-real-call). |
 
 IVR calls are placed on your [VoiceLink](/telephony/voicelink-setup) connection unless you send `provider`. To call over [Plivo](/telephony/plivo-setup) or [Vobiz](/telephony/vobiz-setup), send `"provider": "plivo"` or `"provider": "vobiz"`.
 
@@ -221,6 +234,60 @@ The key space is shared with [`POST /calls/start`](/api-reference) on the same a
 
 ---
 
+## Test a draft with a real call
+
+You can call your own phone on a draft without publishing it. It takes two requests.
+
+**1. Freeze the draft.** This makes the audio and gives you a `version_id`. It publishes nothing and calls nobody.
+
+```bash
+curl -X POST https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-123456789012/test-version \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+  -H "Content-Type: application/json" \
+  -H "X-End-Customer-Id: customer-42" \
+  --max-time 250 \
+  -d '{ "updatedAt": "2026-12-24T09:41:12.503Z" }'
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "version_id": "d1234567-abcd-1234-abcd-123456789012",
+    "voice_model": "standard",
+    "has_ai_agent": false,
+    "fields": [{ "name": "amount", "type": "money", "required": true }],
+    "warnings": []
+  }
+}
+```
+
+`updatedAt` is optional and in camelCase, as on the other [authoring endpoints](/ivr-flow-authoring#5-publish): the draft is frozen only if it wasn't saved since. `fields` are the lead fields to send in `data`.
+
+**2. Call that version.** Send the `version_id` as `test_version_id`:
+
+```bash
+curl -X POST https://api.vocobase.com/api/v2/ivr-flows/f1234567-abcd-1234-abcd-123456789012/calls \
+  -H "Authorization: Bearer rg_live_abc123def456ghi789jkl012" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "to": "+919876543210",
+    "data": { "amount": 1250.5 },
+    "test_version_id": "d1234567-abcd-1234-abcd-123456789012",
+    "client_reference_id": "test-bill-reminder-1"
+  }'
+```
+
+**Why two requests?** Making the audio can take longer than a client waits for an answer. If one request did both and timed out, you couldn't tell whether the phone was about to ring, and trying again could call twice. This way the slow step calls nobody, and the call itself starts quickly.
+
+- **Use a new `client_reference_id` for each test.** A repeated one returns the earlier call and rings nobody, even with a new `test_version_id`.
+- You can call the same test version again. After you change the draft, make a new one: a test version never changes.
+- In the answer and in the `ivr` block of the webhook, `flow_version` is `null`. The webhook also has `is_test: true`, so you can leave test calls out of your reports.
+- A test call is a real call: it is billed and limited like any other, and needs a flow with a price on your account.
+- A `test_version_id` that isn't a test version of this flow returns `404 VERSION_NOT_FOUND`.
+
+---
+
 ## Read the result
 
 Every IVR call ends with the normal [`session.completed`](/webhooks/payloads) webhook, with one extra `ivr` block:
@@ -243,6 +310,8 @@ Every IVR call ends with the normal [`session.completed`](/webhooks/payloads) we
 
 | Field | Description |
 |---|---|
+| `flow_version` | Number of the published version the call ran. `null` on a test call. |
+| `is_test` | `true` for a test call on a draft, from the editor or with `test_version_id`. |
 | `outcome` | Outcome code of the End block the call reached, or `ai_handoff` when an AI agent block handed the call to an agent. `null` if the caller hung up first or the call failed. |
 | `failure` | `null` on a normal call. `prefetch_failed`: a pre-dial Fetch failed and the number was never dialed. `max_steps` or `max_duration`: the call hit a safety limit and was ended. `dead_end`: the flow reached an exit with no arrow, so the call was ended. `runner_error`: the call was ended because of an error on our side. `ai_handoff_failed`: an AI agent block could not hand the call over (for example, the balance was too low to start a call on the agent), so the caller heard a short apology and the call ended. `ai_handoff_unsupported`: the call ran where a handoff is not possible and ended at the AI agent block; contact Vocobase if you see it. |
 | `handoff_at` | When the call was handed to the AI agent (ISO 8601). `null` when it was not. |
@@ -271,7 +340,7 @@ Every IVR call ends with the normal [`session.completed`](/webhooks/payloads) we
 
 | HTTP Status | Code | Description |
 |---|---|---|
-| `400` | `VALIDATION_ERROR` | Bad `to`, `from`, `provider`, `connection_id` or `client_reference_id`, or `data` does not match the flow (then with a `fields` list). Fix the request; do not retry as is. |
+| `400` | `VALIDATION_ERROR` | Bad `to`, `from`, `provider`, `connection_id`, `client_reference_id` or `test_version_id`, a bad `limit` or `cursor` on the list, or `data` does not match the flow (then with a `fields` list). Fix the request; do not retry as is. |
 | `400` | `CONNECTION_AMBIGUOUS` | The account has several active connections of the chosen provider. Pass `connection_id`. |
 | `400` | `PROVIDER_NOT_CONFIGURED` | No active connection of the chosen provider, or it has no default phone number. |
 | `401` | `UNAUTHORIZED` | Missing or invalid API key. |
@@ -280,8 +349,10 @@ Every IVR call ends with the normal [`session.completed`](/webhooks/payloads) we
 | `403` | `FORBIDDEN` | Not enough balance to start the call. |
 | `404` | `NOT_FOUND` | No flow with this ID on your account. |
 | `404` | `CONNECTION_NOT_FOUND` | The `connection_id` is not an active connection of the chosen provider on your account. |
-| `409` | `FLOW_NOT_PUBLISHED` | The flow has no published version. Publish it in the dashboard. |
-| `422` | `IVR_PRICING_NOT_CONFIGURED` | The account has no IVR price for the voice model of the flow's published version. Contact Vocobase. |
+| `404` | `VERSION_NOT_FOUND` | This flow has no test version with this `test_version_id`. |
+| `409` | `FLOW_NOT_PUBLISHED` | The flow has no published version. Publish it, or send a `test_version_id` to test the draft. |
+| `413` | `PAYLOAD_TOO_LARGE` | The request body is over 1 MB. |
+| `422` | `IVR_PRICING_NOT_CONFIGURED` | The account has no IVR price for the voice model of the version being called. Contact Vocobase. |
 | `422` | `IVR_NEEDS_VOICELINK` | IVR flows can't call over this provider right now. The message names the providers that work. Nothing was dialed or charged. |
 | `422` | `AI_HANDOFF_DISABLED` | The flow has an AI agent block, and handing calls to AI agents is paused right now. Nothing was dialed or charged. Try again later. |
 | `429` | `RATE_LIMITED` | Per-minute call quota reached. Retry after `Retry-After` seconds. |
@@ -291,7 +362,7 @@ Every IVR call ends with the normal [`session.completed`](/webhooks/payloads) we
 
 ### Errors when you build, publish or reuse a flow
 
-These come from the dashboard (publish, test call, delete) and from the endpoints that put a flow on a campaign or a phone number.
+These come from publishing, testing and deleting a flow, in the dashboard or over the API, and from the endpoints that put a flow on a campaign or a phone number. The full list for the authoring endpoints is in [Build IVR Flows over the API](/ivr-flow-authoring#error-codes).
 
 | HTTP Status | Code | Where | Description |
 |---|---|---|---|

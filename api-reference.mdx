@@ -5,7 +5,7 @@ description: "Every /api/v2 endpoint, with request and response schemas read off
 
 # API Reference
 
-The pages under this section document all **166** endpoints on the V2 partner API, generated from
+The pages under this section document all **185** endpoints on the V2 partner API, generated from
 [`openapi.json`](https://github.com/Sajal0208/vocobase-api-docs/blob/main/openapi.json). Every
 endpoint takes the same base URL and auth:
 
@@ -24,6 +24,7 @@ for account setup.
 | **Agents** | `/agent/*` — CRUD, voices, tools, documents, dictionaries, extraction sets, inbound face |
 | **Calls** | `/calls/*` — start, list, recording URLs, transfer, extraction, concurrency |
 | **Campaigns** | `/campaigns/*` — batch calling, contacts, lifecycle, stats. Guide: [Campaigns](/campaigns) |
+| **IVR flows** | `/ivr-flows/*` — build, test, publish, push leads. Guides: [IVR Flows](/ivr-flows), [Build over the API](/ivr-flow-authoring) |
 | **Documents** | `/documents/*` — upload, web links, paragraphs. Guide: [Knowledge base](/knowledge-base) |
 | **Dictionaries** | `/dictionaries/*`. Guide: [Dictionaries](/dictionaries) |
 | **Extraction sets** | `/extraction-sets/*`. Guide: [Post-call extraction](/post-call-extraction) |
@@ -56,4 +57,8 @@ errors are bare too, in the form `{ "error": "…" }`. Each affected operation s
 ## Rate limits
 
 The partner API is limited to 60 requests per minute per account. Exceeding it returns `429` with
-code `RATE_LIMIT_EXCEEDED`.
+code `RATE_LIMITED`. The IVR flow [authoring endpoints](/ivr-flow-authoring#rate-limits) have their own limit.
+
+## Request size
+
+A JSON body can be up to 1 MB. A larger one returns `413` with code `PAYLOAD_TOO_LARGE`, on every endpoint.
