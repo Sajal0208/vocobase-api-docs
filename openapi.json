@@ -43,7 +43,7 @@
     },
     {
       "name": "IVR Flows",
-      "description": "Keypad (DTMF) IVR flows built in the dashboard. List published flows, read the lead fields a flow expects, and push one lead to place one call on the published version."
+      "description": "Keypad (DTMF) IVR flows. Create, save, test and publish flows, list the published ones, and push one lead to place one call. IVR Flows must be enabled on the account."
     },
     {
       "name": "Phone Numbers",
@@ -9334,7 +9334,7 @@
       "get": {
         "operationId": "listIvrFlows",
         "summary": "List published IVR flows",
-        "description": "Returns the IVR flows on your account that have a published version, newest first (at most 200). Flows that were never published are not listed. Requires IVR Flows to be enabled on the account.",
+        "description": "Returns the IVR flows on your account that have a published version, newest first, up to 200 per page. Flows that were never published are not listed. Requires IVR Flows to be enabled on the account.",
         "tags": [
           "IVR Flows"
         ],
@@ -9355,6 +9355,13 @@
                       "items": {
                         "$ref": "#/components/schemas/IvrFlowListItem"
                       }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Send it as `cursor` to get the next page. `null` on the last page."
                     }
                   }
                 },
@@ -9386,7 +9393,40 @@
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "next_cursor": null
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "cursor": {
+                    "summary": "Unknown cursor",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "Unknown cursor"
+                      }
+                    }
+                  },
+                  "limit": {
+                    "summary": "Bad limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "limit must be a whole number from 1 to 200"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -9415,6 +9455,1052 @@
                 }
               }
             }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 200
+            },
+            "description": "Flows per page."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "`next_cursor` of the previous page. If it is refused as unknown, start again without it."
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createIvrFlow",
+        "summary": "Create an IVR flow",
+        "description": "Creates an unpublished flow with a Start block joined to an End block. Store the returned `id`: `GET /ivr-flows` does not list a flow until it is published. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "language",
+                  "voiceId"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Unique on your account."
+                  },
+                  "language": {
+                    "type": "string",
+                    "description": "A `code` from `GET /ivr-flows/meta`."
+                  },
+                  "voiceId": {
+                    "type": "string",
+                    "description": "An `id` from `GET /ivr-flows/voices`."
+                  }
+                }
+              },
+              "example": {
+                "name": "Bill reminder",
+                "language": "en",
+                "voiceId": "b1234567-abcd-1234-abcd-123456789012"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The flow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IvrFlowDraft"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "f1234567-abcd-1234-abcd-123456789012",
+                    "name": "Bill reminder",
+                    "language": "en",
+                    "voiceId": "b1234567-abcd-1234-abcd-123456789012",
+                    "voiceModel": "standard",
+                    "settings": {
+                      "maxCallSecs": 300,
+                      "gapMs": 80,
+                      "maxSteps": 200
+                    },
+                    "publishedVersionId": null,
+                    "createdAt": "2026-12-24T09:30:00.000Z",
+                    "updatedAt": "2026-12-24T09:30:00.000Z",
+                    "draftGraph": {
+                      "graph": {
+                        "version": 1,
+                        "nodes": [
+                          {
+                            "id": "start",
+                            "type": "start",
+                            "fields": []
+                          },
+                          {
+                            "id": "end",
+                            "type": "end",
+                            "name": "end",
+                            "outcome": "done"
+                          }
+                        ],
+                        "edges": [
+                          {
+                            "from": "start",
+                            "exit": "next",
+                            "to": "end"
+                          }
+                        ]
+                      },
+                      "layout": {
+                        "start": {
+                          "x": 80,
+                          "y": 200
+                        },
+                        "end": {
+                          "x": 520,
+                          "y": 200
+                        }
+                      }
+                    },
+                    "validation": {
+                      "errors": [],
+                      "variablesByNode": {
+                        "start": [],
+                        "end": [
+                          "call.call_id",
+                          "call.from",
+                          "call.session_id",
+                          "call.to"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "missing": {
+                    "summary": "Field missing",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "language and voiceId are required"
+                      }
+                    }
+                  },
+                  "voice": {
+                    "summary": "Voice not offered",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VOICE_UNAVAILABLE",
+                        "message": "Pick one of the voices offered for IVR flows"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another flow on your account has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "name": {
+                    "summary": "Name in use",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NAME_TAKEN",
+                        "message": "A flow named \"Bill reminder\" already exists"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit of 600 authoring requests per minute per account reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/ivr-flows/voices": {
+      "get": {
+        "operationId": "listIvrVoices",
+        "summary": "List voices for IVR flows",
+        "description": "Returns the voices a flow can use, including voices cloned on your account. Only voices of a voice model with a price on your account are listed. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "responses": {
+          "200": {
+            "description": "The voices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "display_name",
+                          "language",
+                          "gender",
+                          "is_cloned",
+                          "model"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Use it as `voiceId`."
+                          },
+                          "display_name": {
+                            "type": "string"
+                          },
+                          "language": {
+                            "type": "string"
+                          },
+                          "gender": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "is_cloned": {
+                            "type": "boolean",
+                            "description": "`true` for a voice cloned on your account."
+                          },
+                          "model": {
+                            "type": "string",
+                            "enum": [
+                              "standard",
+                              "premium"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": [
+                    {
+                      "id": "b1234567-abcd-1234-abcd-123456789012",
+                      "display_name": "Asha",
+                      "language": "hi",
+                      "gender": "female",
+                      "is_cloned": false,
+                      "model": "standard"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit of 600 authoring requests per minute per account reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/ivr-flows/meta": {
+      "get": {
+        "operationId": "getIvrMeta",
+        "summary": "Get voice models, languages and limits",
+        "description": "Returns what you need before you create a flow: voice models with your account's prices, languages, carriers, size limits and default settings. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "responses": {
+          "200": {
+            "description": "The options.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "models": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "standard",
+                                  "premium"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "available": {
+                                "type": "boolean",
+                                "description": "`true` when the model has a price on your account."
+                              },
+                              "price": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "description": "Your account's price.",
+                                "properties": {
+                                  "pulseSeconds": {
+                                    "type": "number"
+                                  },
+                                  "creditsPerPulse": {
+                                    "type": "number"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "carriers": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "VOICELINK",
+                              "PLIVO",
+                              "VOBIZ"
+                            ]
+                          },
+                          "description": "Carriers IVR flows can call over now. `provider` on a call takes them in lowercase."
+                        },
+                        "languages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "verified": {
+                                "type": "boolean",
+                                "description": "`true` when at least one voice model can publish this language."
+                              },
+                              "models": {
+                                "type": "object",
+                                "description": "For each voice model, whether a flow in this language can be published.",
+                                "additionalProperties": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "limits": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer"
+                          },
+                          "description": "Size limits of a flow."
+                        },
+                        "defaults": {
+                          "type": "object",
+                          "properties": {
+                            "settings": {
+                              "$ref": "#/components/schemas/IvrFlowSettings"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "models": [
+                      {
+                        "id": "standard",
+                        "label": "Standard",
+                        "available": true,
+                        "price": {
+                          "pulseSeconds": 15,
+                          "creditsPerPulse": 0.5
+                        }
+                      },
+                      {
+                        "id": "premium",
+                        "label": "Premium",
+                        "available": false,
+                        "price": null
+                      }
+                    ],
+                    "carriers": [
+                      "VOICELINK"
+                    ],
+                    "languages": [
+                      {
+                        "code": "en",
+                        "label": "English",
+                        "verified": true,
+                        "models": {
+                          "standard": true,
+                          "premium": false
+                        }
+                      }
+                    ],
+                    "limits": {
+                      "maxCallSecs": 1800,
+                      "maxSteps": 200,
+                      "fetchTimeoutMs": 10000,
+                      "collectMaxLen": 32,
+                      "retries": 5,
+                      "nodes": 200,
+                      "edges": 1000,
+                      "fieldsPerNode": 30,
+                      "totalFields": 200,
+                      "headersPerNode": 20,
+                      "name": 64,
+                      "text": 2000,
+                      "body": 8000,
+                      "url": 2000,
+                      "draftBytes": 524288
+                    },
+                    "defaults": {
+                      "settings": {
+                        "maxCallSecs": 300,
+                        "gapMs": 80,
+                        "maxSteps": 200
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit of 600 authoring requests per minute per account reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/ivr-flows/audio": {
+      "post": {
+        "operationId": "createIvrAudioUpload",
+        "summary": "Start a recording upload",
+        "description": "Step 1 of 3. Returns an `uploadUrl`: `PUT` the WAV file to it within 15 minutes with `Content-Type: audio/wav` and without your API key, then confirm the upload. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "X-End-Customer-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Your own ID for the customer behind this request. Gives each of your customers a separate share of the per-minute limit. A longer value is ignored. It does not limit which flows the request can reach.",
+            "example": "customer-42"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fileName",
+                  "mimeType",
+                  "fileSize"
+                ],
+                "properties": {
+                  "fileName": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "mimeType": {
+                    "type": "string",
+                    "const": "audio/wav"
+                  },
+                  "fileSize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5242880,
+                    "description": "Size in bytes, at most 5 MB."
+                  }
+                }
+              },
+              "example": {
+                "fileName": "welcome.wav",
+                "mimeType": "audio/wav",
+                "fileSize": 482344
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Upload started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "audioId",
+                        "uploadUrl",
+                        "s3Key"
+                      ],
+                      "properties": {
+                        "audioId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "uploadUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "s3Key": {
+                          "type": "string",
+                          "description": "Use it in a line once the upload is confirmed."
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "audioId": "a1234567-abcd-1234-abcd-123456789012",
+                    "uploadUrl": "https://storage.example.com/signed-upload-url",
+                    "s3Key": "S3_KEY"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "mime": {
+                    "summary": "Not a WAV",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "Only WAV recordings (audio/wav) can be uploaded"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 20 requests in a minute for this end customer, the account's ceiling for this endpoint, or the account's limit of 600 authoring requests per minute. Wait a minute, then try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "per_customer": {
+                    "summary": "Per-customer limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests; wait a minute and try again"
+                      }
+                    }
+                  },
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/ivr-flows/audio/{audioId}/confirm": {
+      "post": {
+        "operationId": "confirmIvrAudioUpload",
+        "summary": "Confirm a recording upload",
+        "description": "Step 3 of 3. Checks the uploaded file and makes it usable in flows. Safe to repeat. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "audioId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The `audioId` from `POST /ivr-flows/audio`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recording is ready.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "audioId",
+                        "s3Key",
+                        "status"
+                      ],
+                      "properties": {
+                        "audioId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "s3Key": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "READY"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "audioId": "a1234567-abcd-1234-abcd-123456789012",
+                    "s3Key": "S3_KEY",
+                    "status": "READY"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalid": {
+                    "summary": "Not a WAV recording",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "AUDIO_INVALID",
+                        "message": "The file is not a WAV recording"
+                      }
+                    }
+                  },
+                  "missing": {
+                    "summary": "Not uploaded",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "AUDIO_INVALID",
+                        "message": "The file has not been uploaded yet"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No recording with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Recording not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Recording not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit of 600 authoring requests per minute per account reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
           }
         }
       }
@@ -9534,13 +10620,2117 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "deleteIvrFlow",
+        "summary": "Delete an IVR flow",
+        "description": "Deletes the flow and all its versions. It can't be undone. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IVR flow ID, from `POST /ivr-flows`, `GET /ivr-flows` or the flow page in the dashboard."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted. No body."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No flow with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Flow not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Flow not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A phone number or a campaign that can still call uses the flow. Each is listed in `errors`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IvrProblemsErrorResponse"
+                },
+                "examples": {
+                  "in_use": {
+                    "summary": "Flow in use",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "FLOW_IN_USE",
+                        "message": "This flow is in use by phone number +917969008446. Unbind or stop them first.",
+                        "errors": [
+                          {
+                            "code": "FLOW_IN_USE",
+                            "message": "Phone number +917969008446"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit of 600 authoring requests per minute per account reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/ivr-flows/{flowId}/draft": {
+      "get": {
+        "operationId": "getIvrFlowDraft",
+        "summary": "Get the draft of a flow",
+        "description": "Returns the draft with its validation errors. Fetch header values are masked. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IVR flow ID, from `POST /ivr-flows`, `GET /ivr-flows` or the flow page in the dashboard."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IvrFlowDraftWithWarnings"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "f1234567-abcd-1234-abcd-123456789012",
+                    "name": "Bill reminder",
+                    "language": "en",
+                    "voiceId": "b1234567-abcd-1234-abcd-123456789012",
+                    "voiceModel": "standard",
+                    "settings": {
+                      "maxCallSecs": 300,
+                      "gapMs": 80,
+                      "maxSteps": 200
+                    },
+                    "publishedVersionId": null,
+                    "createdAt": "2026-12-24T09:30:00.000Z",
+                    "updatedAt": "2026-12-24T09:41:12.503Z",
+                    "draftGraph": {
+                      "graph": {
+                        "version": 1,
+                        "nodes": [
+                          {
+                            "id": "start",
+                            "type": "start",
+                            "fields": [
+                              {
+                                "name": "amount",
+                                "type": "money",
+                                "required": true
+                              }
+                            ]
+                          },
+                          {
+                            "id": "n_menu",
+                            "type": "menu",
+                            "name": "pay_menu",
+                            "mode": "single",
+                            "prompt": {
+                              "kind": "text",
+                              "text": "Your bill of {{lead.amount}} is due. If you have paid, press 1."
+                            },
+                            "timeoutMs": 6000,
+                            "retries": 1
+                          },
+                          {
+                            "id": "n_paid",
+                            "type": "end",
+                            "name": "paid",
+                            "content": {
+                              "kind": "text",
+                              "text": "Thank you. Goodbye."
+                            },
+                            "outcome": "paid"
+                          },
+                          {
+                            "id": "n_no_answer",
+                            "type": "end",
+                            "name": "no_answer",
+                            "outcome": "no_response"
+                          }
+                        ],
+                        "edges": [
+                          {
+                            "from": "start",
+                            "exit": "next",
+                            "to": "n_menu"
+                          },
+                          {
+                            "from": "n_menu",
+                            "exit": "1",
+                            "to": "n_paid"
+                          },
+                          {
+                            "from": "n_menu",
+                            "exit": "no_input",
+                            "to": "n_no_answer"
+                          },
+                          {
+                            "from": "n_menu",
+                            "exit": "invalid",
+                            "to": "n_no_answer"
+                          }
+                        ]
+                      },
+                      "layout": {}
+                    },
+                    "validation": {
+                      "errors": [],
+                      "variablesByNode": {
+                        "start": [],
+                        "n_menu": [
+                          "call.call_id",
+                          "call.from",
+                          "call.session_id",
+                          "call.to",
+                          "lead.amount"
+                        ],
+                        "n_paid": [
+                          "call.call_id",
+                          "call.from",
+                          "call.session_id",
+                          "call.to",
+                          "lead.amount"
+                        ],
+                        "n_no_answer": [
+                          "call.call_id",
+                          "call.from",
+                          "call.session_id",
+                          "call.to",
+                          "lead.amount"
+                        ]
+                      }
+                    },
+                    "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No flow with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Flow not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Flow not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit of 600 authoring requests per minute per account reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateIvrFlowDraft",
+        "summary": "Save the draft of a flow",
+        "description": "Saves the draft, settings, name, language or voice. Fields you leave out stay as they are; `draft` replaces the whole draft. A draft that breaks flow rules still saves, with the problems in `validation.errors`; a draft with the wrong shape is refused. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IVR flow ID, from `POST /ivr-flows`, `GET /ivr-flows` or the flow page in the dashboard."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "updatedAt"
+                ],
+                "properties": {
+                  "updatedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "**Required.** The `updatedAt` of the flow you last read or saved. `updated_at` is ignored."
+                  },
+                  "draft": {
+                    "type": "object",
+                    "required": [
+                      "graph"
+                    ],
+                    "properties": {
+                      "graph": {
+                        "$ref": "#/components/schemas/IvrGraph"
+                      },
+                      "layout": {
+                        "$ref": "#/components/schemas/IvrLayout"
+                      }
+                    },
+                    "description": "At most 512 KB as JSON. Send each Fetch header as `{ key, value }` or `{ key, keep: true }`. Without `layout`, saved block positions are cleared."
+                  },
+                  "settings": {
+                    "$ref": "#/components/schemas/IvrFlowSettings"
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "voiceId": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "updatedAt": "2026-12-24T09:30:00.000Z",
+                "draft": {
+                  "graph": {
+                    "version": 1,
+                    "nodes": [
+                      {
+                        "id": "start",
+                        "type": "start",
+                        "fields": [
+                          {
+                            "name": "amount",
+                            "type": "money",
+                            "required": true
+                          }
+                        ]
+                      },
+                      {
+                        "id": "n_menu",
+                        "type": "menu",
+                        "name": "pay_menu",
+                        "mode": "single",
+                        "prompt": {
+                          "kind": "text",
+                          "text": "Your bill of {{lead.amount}} is due. If you have paid, press 1."
+                        },
+                        "timeoutMs": 6000,
+                        "retries": 1
+                      },
+                      {
+                        "id": "n_paid",
+                        "type": "end",
+                        "name": "paid",
+                        "content": {
+                          "kind": "text",
+                          "text": "Thank you. Goodbye."
+                        },
+                        "outcome": "paid"
+                      },
+                      {
+                        "id": "n_no_answer",
+                        "type": "end",
+                        "name": "no_answer",
+                        "outcome": "no_response"
+                      }
+                    ],
+                    "edges": [
+                      {
+                        "from": "start",
+                        "exit": "next",
+                        "to": "n_menu"
+                      },
+                      {
+                        "from": "n_menu",
+                        "exit": "1",
+                        "to": "n_paid"
+                      },
+                      {
+                        "from": "n_menu",
+                        "exit": "no_input",
+                        "to": "n_no_answer"
+                      },
+                      {
+                        "from": "n_menu",
+                        "exit": "invalid",
+                        "to": "n_no_answer"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved flow, with a new `updatedAt`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/IvrFlowDraftWithWarnings"
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "f1234567-abcd-1234-abcd-123456789012",
+                    "name": "Bill reminder",
+                    "language": "en",
+                    "voiceId": "b1234567-abcd-1234-abcd-123456789012",
+                    "voiceModel": "standard",
+                    "settings": {
+                      "maxCallSecs": 300,
+                      "gapMs": 80,
+                      "maxSteps": 200
+                    },
+                    "publishedVersionId": null,
+                    "createdAt": "2026-12-24T09:30:00.000Z",
+                    "updatedAt": "2026-12-24T09:41:12.503Z",
+                    "draftGraph": {
+                      "graph": {
+                        "version": 1,
+                        "nodes": [
+                          {
+                            "id": "start",
+                            "type": "start",
+                            "fields": [
+                              {
+                                "name": "amount",
+                                "type": "money",
+                                "required": true
+                              }
+                            ]
+                          },
+                          {
+                            "id": "n_menu",
+                            "type": "menu",
+                            "name": "pay_menu",
+                            "mode": "single",
+                            "prompt": {
+                              "kind": "text",
+                              "text": "Your bill of {{lead.amount}} is due. If you have paid, press 1."
+                            },
+                            "timeoutMs": 6000,
+                            "retries": 1
+                          },
+                          {
+                            "id": "n_paid",
+                            "type": "end",
+                            "name": "paid",
+                            "content": {
+                              "kind": "text",
+                              "text": "Thank you. Goodbye."
+                            },
+                            "outcome": "paid"
+                          },
+                          {
+                            "id": "n_no_answer",
+                            "type": "end",
+                            "name": "no_answer",
+                            "outcome": "no_response"
+                          }
+                        ],
+                        "edges": [
+                          {
+                            "from": "start",
+                            "exit": "next",
+                            "to": "n_menu"
+                          },
+                          {
+                            "from": "n_menu",
+                            "exit": "1",
+                            "to": "n_paid"
+                          },
+                          {
+                            "from": "n_menu",
+                            "exit": "no_input",
+                            "to": "n_no_answer"
+                          },
+                          {
+                            "from": "n_menu",
+                            "exit": "invalid",
+                            "to": "n_no_answer"
+                          }
+                        ]
+                      },
+                      "layout": {}
+                    },
+                    "validation": {
+                      "errors": [],
+                      "variablesByNode": {
+                        "start": [],
+                        "n_menu": [
+                          "call.call_id",
+                          "call.from",
+                          "call.session_id",
+                          "call.to",
+                          "lead.amount"
+                        ],
+                        "n_paid": [
+                          "call.call_id",
+                          "call.from",
+                          "call.session_id",
+                          "call.to",
+                          "lead.amount"
+                        ],
+                        "n_no_answer": [
+                          "call.call_id",
+                          "call.from",
+                          "call.session_id",
+                          "call.to",
+                          "lead.amount"
+                        ]
+                      }
+                    },
+                    "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, or a draft with the wrong shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "updated_at": {
+                    "summary": "updatedAt missing",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "updatedAt is required: send the updatedAt of the flow you last loaded"
+                      }
+                    }
+                  },
+                  "header": {
+                    "summary": "Header value needed",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "HEADER_VALUE_REQUIRED",
+                        "message": "The URL of \"loan\" now points at another site; enter the value of header \"Authorization\" again"
+                      }
+                    }
+                  },
+                  "audio": {
+                    "summary": "Recording not confirmed",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "AUDIO_NOT_FOUND",
+                        "message": "An uploaded recording is not in this account; upload it again"
+                      }
+                    }
+                  },
+                  "voice": {
+                    "summary": "Voice not offered",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VOICE_UNAVAILABLE",
+                        "message": "Pick one of the voices offered for IVR flows"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No flow with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Flow not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Flow not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`DRAFT_CONFLICT`: the draft was saved after the `updatedAt` you sent. `NAME_TAKEN`: another flow has this name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "conflict": {
+                    "summary": "Draft saved since",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "This flow was changed somewhere else (another tab?). Reload it, then save again."
+                      }
+                    }
+                  },
+                  "name": {
+                    "summary": "Name in use",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NAME_TAKEN",
+                        "message": "A flow named \"Bill reminder\" already exists"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "AI agent blocks are switched off for now, and the draft adds one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "handoff": {
+                    "summary": "AI agent blocks off",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "AI_HANDOFF_DISABLED",
+                        "message": "AI agent blocks are switched off for now. Remove the new one to save this flow."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limit of 600 authoring requests per minute per account reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/ivr-flows/{flowId}/publish": {
+      "post": {
+        "operationId": "publishIvrFlow",
+        "summary": "Publish the draft",
+        "description": "Freezes the draft as a new numbered version; calls run it from then on. This makes audio and can be slow: set your client's timeout to 250 seconds. Don't repeat it blindly after a timeout: read `published_version` from `GET /ivr-flows/{flowId}` instead. After 4 minutes we stop with `503 PUBLISH_TIMEOUT` and nothing is published. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IVR flow ID, from `POST /ivr-flows`, `GET /ivr-flows` or the flow page in the dashboard."
+          },
+          {
+            "name": "X-End-Customer-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Your own ID for the customer behind this request. Gives each of your customers a separate share of the per-minute limit. A longer value is ignored. It does not limit which flows the request can reach.",
+            "example": "customer-42"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "updatedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "The `updatedAt` of the flow you last read. When sent, a draft saved since is refused with `409 DRAFT_CONFLICT`. `updated_at` is ignored."
+                  }
+                }
+              },
+              "example": {
+                "updatedAt": "2026-12-24T09:41:12.503Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "version",
+                        "publishedAt"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "ID of the new version, not of the flow."
+                        },
+                        "version": {
+                          "type": "integer"
+                        },
+                        "publishedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "When it was published."
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/IvrFlowProblem"
+                          },
+                          "description": "Only present when there are any."
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "id": "e1234567-abcd-1234-abcd-123456789012",
+                    "version": 1,
+                    "publishedAt": "2026-12-24T09:42:03.118Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "updated_at": {
+                    "summary": "Bad updatedAt",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "updatedAt must be the updatedAt of the flow you last loaded"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No flow with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Flow not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Flow not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`DRAFT_CONFLICT`: the draft was saved after the `updatedAt` you sent. `PUBLISH_CONFLICT`: another publish finished while this one was running; this one did not go live.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "conflict": {
+                    "summary": "Draft saved since",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "This flow was changed after you last loaded it. Reload it and check the changes, then try again."
+                      }
+                    }
+                  },
+                  "race": {
+                    "summary": "Two publishes at once",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PUBLISH_CONFLICT",
+                        "message": "Another publish of this flow just finished; reload and try again"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The flow can't be frozen as it is. `GRAPH_INVALID` lists each problem in `errors`. Also `VOICE_UNAVAILABLE`, `AUDIO_NOT_FOUND`, `TTS_REJECTED`, `AI_HANDOFF_DISABLED`, and when a phone number or campaign uses the flow: `IVR_FLOW_NEEDS_AI_NODE`, `IVR_FLOW_NEEDS_LEAD`, `FLOW_IN_USE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IvrProblemsErrorResponse"
+                },
+                "examples": {
+                  "graph": {
+                    "summary": "The flow breaks a rule",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "GRAPH_INVALID",
+                        "message": "Fix the errors on the canvas first",
+                        "errors": [
+                          {
+                            "code": "EXIT_NOT_CONNECTED",
+                            "message": "Connect the \"invalid\" exit",
+                            "nodeId": "n_menu",
+                            "exit": "invalid"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 6 requests in a minute for this end customer, the account's ceiling for this endpoint, or the account's limit of 600 authoring requests per minute. Wait a minute, then try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "per_customer": {
+                    "summary": "Per-customer limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests; wait a minute and try again"
+                      }
+                    }
+                  },
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "description": "`TTS_UNAVAILABLE`: audio can't be made right now. Try again in a minute or two.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "tts": {
+                    "summary": "Audio unavailable",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "TTS_UNAVAILABLE",
+                        "message": "Voice generation is unavailable right now; try again"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`PUBLISH_TIMEOUT`: it took over 4 minutes, so we stopped. Nothing was published. Try again: the audio that is ready is reused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "late": {
+                    "summary": "Took too long",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PUBLISH_TIMEOUT",
+                        "message": "Publishing took too long. Nothing was published. Try again; the audio that is ready is reused."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ivr-flows/{flowId}/test-version": {
+      "post": {
+        "operationId": "createIvrTestVersion",
+        "summary": "Freeze the draft for a test call",
+        "description": "Step 1 of 2 of a test call. Freezes the draft as a test version; it publishes nothing and calls nobody. Then send `version_id` as `test_version_id` to `POST /ivr-flows/{flowId}/calls`. This makes audio and can be slow: set your client's timeout to 250 seconds, and don't repeat it blindly after a timeout. After 4 minutes we stop with `503 PUBLISH_TIMEOUT`. A repeat is quicker, as the audio made so far is kept. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IVR flow ID, from `POST /ivr-flows`, `GET /ivr-flows` or the flow page in the dashboard."
+          },
+          {
+            "name": "X-End-Customer-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Your own ID for the customer behind this request. Gives each of your customers a separate share of the per-minute limit. A longer value is ignored. It does not limit which flows the request can reach.",
+            "example": "customer-42"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "updatedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "The `updatedAt` of the flow you last read. When sent, a draft saved since is refused with `409 DRAFT_CONFLICT`. `updated_at` is ignored."
+                  }
+                }
+              },
+              "example": {
+                "updatedAt": "2026-12-24T09:41:12.503Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The test version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "version_id",
+                        "voice_model",
+                        "has_ai_agent",
+                        "fields",
+                        "warnings"
+                      ],
+                      "properties": {
+                        "version_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "voice_model": {
+                          "type": "string",
+                          "enum": [
+                            "standard",
+                            "premium"
+                          ]
+                        },
+                        "has_ai_agent": {
+                          "type": "boolean"
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/IvrLeadField"
+                          },
+                          "description": "Lead fields to send in `data`."
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/IvrFlowProblem"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "version_id": "d1234567-abcd-1234-abcd-123456789012",
+                    "voice_model": "standard",
+                    "has_ai_agent": false,
+                    "fields": [
+                      {
+                        "name": "amount",
+                        "type": "money",
+                        "required": true
+                      }
+                    ],
+                    "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "updated_at": {
+                    "summary": "Bad updatedAt",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VALIDATION_ERROR",
+                        "message": "updatedAt must be the updatedAt of the flow you last loaded"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No flow with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Flow not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Flow not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The draft was saved after the `updatedAt` you sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "conflict": {
+                    "summary": "Draft saved since",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "DRAFT_CONFLICT",
+                        "message": "This flow was changed after you last loaded it. Reload it and check the changes, then try again."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The flow can't be frozen as it is. `GRAPH_INVALID` lists each problem in `errors`. Also `VOICE_UNAVAILABLE`, `AUDIO_NOT_FOUND`, `TTS_REJECTED`, `AI_HANDOFF_DISABLED` and `IVR_PRICING_NOT_CONFIGURED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IvrProblemsErrorResponse"
+                },
+                "examples": {
+                  "graph": {
+                    "summary": "The flow breaks a rule",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "GRAPH_INVALID",
+                        "message": "Fix the errors on the canvas first",
+                        "errors": [
+                          {
+                            "code": "EXIT_NOT_CONNECTED",
+                            "message": "Connect the \"invalid\" exit",
+                            "nodeId": "n_menu",
+                            "exit": "invalid"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 5 requests in a minute for this end customer, the account's ceiling for this endpoint, or the account's limit of 600 authoring requests per minute. Wait a minute, then try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "per_customer": {
+                    "summary": "Per-customer limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests; wait a minute and try again"
+                      }
+                    }
+                  },
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "description": "`TTS_UNAVAILABLE`: audio can't be made right now. Try again in a minute or two.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "tts": {
+                    "summary": "Audio unavailable",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "TTS_UNAVAILABLE",
+                        "message": "Voice generation is unavailable right now; try again"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`PUBLISH_TIMEOUT`: it took over 4 minutes, so we stopped. Nothing was published. Try again: the audio that is ready is reused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "late": {
+                    "summary": "Took too long",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PUBLISH_TIMEOUT",
+                        "message": "Publishing took too long. Nothing was published. Try again; the audio that is ready is reused."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ivr-flows/{flowId}/preview": {
+      "post": {
+        "operationId": "previewIvrLine",
+        "summary": "Hear one line of the draft",
+        "description": "Returns one text line of the saved draft as a WAV file. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IVR flow ID, from `POST /ivr-flows`, `GET /ivr-flows` or the flow page in the dashboard."
+          },
+          {
+            "name": "X-End-Customer-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Your own ID for the customer behind this request. Gives each of your customers a separate share of the per-minute limit. A longer value is ignored. It does not limit which flows the request can reach.",
+            "example": "customer-42"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "nodeId"
+                ],
+                "properties": {
+                  "nodeId": {
+                    "type": "string",
+                    "description": "The `id` of the block."
+                  },
+                  "field": {
+                    "type": "string",
+                    "enum": [
+                      "content",
+                      "fallback",
+                      "prompt",
+                      "noInputLine",
+                      "invalidLine",
+                      "holdLine"
+                    ],
+                    "default": "content"
+                  },
+                  "sample": {
+                    "type": "object",
+                    "description": "Values for the variables, by group. `{{call.*}}` variables have sample values already. At most 20 groups of 50 values, each a string of at most 500 characters, a number or a boolean.",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "nodeId": "n_menu",
+                "field": "prompt",
+                "sample": {
+                  "lead": {
+                    "amount": 1250.5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The line as sound.",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_ERROR`, `INVALID_SAMPLE`, `NOTHING_TO_PREVIEW`, `PREVIEW_TOO_LONG` (more than 10 values) or `VOICE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "nothing": {
+                    "summary": "No text line there",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOTHING_TO_PREVIEW",
+                        "message": "That block has no text line to preview"
+                      }
+                    }
+                  },
+                  "sample": {
+                    "summary": "Value missing",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "INVALID_SAMPLE",
+                        "message": "Missing a value for {{lead.amount}}"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No flow with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Flow not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Flow not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`LANGUAGE_UNVERIFIED`, `TTS_REJECTED` or `VOICE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "language": {
+                    "summary": "Language not available",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "LANGUAGE_UNVERIFIED",
+                        "message": "en-IN is not available yet with the Standard voice model"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 20 requests in a minute for this end customer, the account's ceiling for this endpoint, or the account's limit of 600 authoring requests per minute. Wait a minute, then try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "per_customer": {
+                    "summary": "Per-customer limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests; wait a minute and try again"
+                      }
+                    }
+                  },
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "description": "`TTS_UNAVAILABLE`: audio can't be made right now. Try again in a minute or two.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "tts": {
+                    "summary": "Audio unavailable",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "TTS_UNAVAILABLE",
+                        "message": "Voice generation is unavailable right now; try again"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ivr-flows/{flowId}/test-api": {
+      "post": {
+        "operationId": "testIvrFetch",
+        "summary": "Run one Fetch block",
+        "description": "Sends the real request of one Fetch block of the saved draft, with its saved headers, and returns the answer. A failed call to your API is still a `200` here, with `data.ok: false`. Requires IVR Flows to be enabled on the account.",
+        "tags": [
+          "IVR Flows"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "IVR flow ID, from `POST /ivr-flows`, `GET /ivr-flows` or the flow page in the dashboard."
+          },
+          {
+            "name": "X-End-Customer-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Your own ID for the customer behind this request. Gives each of your customers a separate share of the per-minute limit. A longer value is ignored. It does not limit which flows the request can reach.",
+            "example": "customer-42"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "nodeId"
+                ],
+                "properties": {
+                  "nodeId": {
+                    "type": "string",
+                    "description": "The `id` of the Fetch block."
+                  },
+                  "sample": {
+                    "type": "object",
+                    "description": "Values for the variables, by group. `{{call.*}}` variables have sample values already. At most 20 groups of 50 values, each a string of at most 500 characters, a number or a boolean.",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "nodeId": "n_loan",
+                "sample": {
+                  "lead": {
+                    "loan_id": "L-88231"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request was sent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "success",
+                    "data"
+                  ],
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "latencyMs"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "description": "`true` when your API answered with a 2xx status."
+                        },
+                        "status": {
+                          "type": "integer",
+                          "description": "HTTP status of the answer. Absent when there was none."
+                        },
+                        "latencyMs": {
+                          "type": "integer"
+                        },
+                        "body": {
+                          "description": "The answer: parsed JSON, or text. Saved header values of 6 characters or more are hidden."
+                        },
+                        "truncated": {
+                          "type": "boolean",
+                          "description": "`true` when a text answer was cut to 65,536 characters."
+                        },
+                        "error": {
+                          "type": "string",
+                          "description": "Why there was no usable answer. Only present then."
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "success": true,
+                  "data": {
+                    "ok": true,
+                    "status": 200,
+                    "latencyMs": 212,
+                    "body": {
+                      "data": {
+                        "loan": {
+                          "amount": 30000
+                        }
+                      }
+                    },
+                    "truncated": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_fetch": {
+                    "summary": "Not a Fetch block",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_A_FETCH",
+                        "message": "That block is not a Fetch block"
+                      }
+                    }
+                  },
+                  "blocked": {
+                    "summary": "Address not allowed",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "URL_BLOCKED",
+                        "message": "This address is not allowed"
+                      }
+                    }
+                  },
+                  "sample": {
+                    "summary": "Value missing",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "INVALID_SAMPLE",
+                        "message": "Missing a value for {{lead.loan_id}}"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "IVR Flows is not enabled on the account, or the account is not active.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "disabled": {
+                    "summary": "IVR Flows not enabled on the account",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "IVR_FLOWS_DISABLED",
+                        "message": "IVR Flows is not enabled on this account. Contact Vocobase to enable it."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No flow with this ID on your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "not_found": {
+                    "summary": "Flow not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "NOT_FOUND",
+                        "message": "Flow not found"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 requests in a minute for this end customer, the account's ceiling for this endpoint, or the account's limit of 600 authoring requests per minute. Wait a minute, then try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "per_customer": {
+                    "summary": "Per-customer limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "Too many requests; wait a minute and try again"
+                      }
+                    }
+                  },
+                  "account": {
+                    "summary": "Account limit",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "IVR flow authoring rate limit exceeded. Maximum 600 requests per minute."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
       }
     },
     "/ivr-flows/{flowId}/calls": {
       "post": {
         "operationId": "startIvrCall",
         "summary": "Push a lead (place an IVR call)",
-        "description": "Places one outbound call that runs the published version of the flow, with `data` as the lead. Calls go out on your VoiceLink connection, or on your Plivo or Vobiz connection when you send `provider`. If IVR flows can't use that carrier right now, the API answers `422 IVR_NEEDS_VOICELINK`. The call is placed asynchronously: a 202 means it was accepted, not that it was answered. When the flow has Fetch blocks right after Start, they run before dialing; if one fails the number is never dialed and the call ends as `failed` with `ivr.failure = \"prefetch_failed\"` on `session.completed`. Track the call with `call.status.updated` webhooks or `GET /calls/{id}`, and read the result from the `ivr` block of `session.completed`.\n\nRate limited per account with the same per-minute call quota as `POST /calls/start`, and counted against the same concurrent call limit. A call needs enough balance for one minute at your IVR price for the voice model of the flow's published version (Standard or Premium) to start; it is billed per pulse of answered time at that price.",
+        "description": "Places one outbound call that runs the published version of the flow, with `data` as the lead. With `test_version_id` it calls a test version of the draft instead. Calls go out on your VoiceLink connection, or on your Plivo or Vobiz connection when you send `provider`. If IVR flows can't use that carrier right now, the API answers `422 IVR_NEEDS_VOICELINK`. The call is placed asynchronously: a 202 means it was accepted, not that it was answered. When the flow has Fetch blocks right after Start, they run before dialing; if one fails the number is never dialed and the call ends as `failed` with `ivr.failure = \"prefetch_failed\"` on `session.completed`. Track the call with `call.status.updated` webhooks or `GET /calls/{id}`, and read the result from the `ivr` block of `session.completed`.\n\nRate limited per account with the same per-minute call quota as `POST /calls/start`, and counted against the same concurrent call limit. A call needs enough balance for one minute at your IVR price for the voice model of the flow's published version (Standard or Premium) to start; it is billed per pulse of answered time at that price.",
         "tags": [
           "IVR Flows"
         ],
@@ -9791,7 +12981,7 @@
             }
           },
           "404": {
-            "description": "No flow with this ID on your account, or the `connection_id` is not an active connection of the chosen provider.",
+            "description": "No flow with this ID on your account, or the `connection_id` is not an active connection of the chosen provider. `VERSION_NOT_FOUND`: the flow has no such test version.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9805,6 +12995,16 @@
                       "error": {
                         "code": "NOT_FOUND",
                         "message": "Flow not found"
+                      }
+                    }
+                  },
+                  "version": {
+                    "summary": "Test version not found",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "VERSION_NOT_FOUND",
+                        "message": "This flow has no such test version"
                       }
                     }
                   }
@@ -9827,6 +13027,28 @@
                       "error": {
                         "code": "FLOW_NOT_PUBLISHED",
                         "message": "Publish the flow before placing calls"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body is over 1 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "too_large": {
+                    "summary": "Body too large",
+                    "value": {
+                      "success": false,
+                      "error": {
+                        "code": "PAYLOAD_TOO_LARGE",
+                        "message": "Request body is too large"
                       }
                     }
                   }
@@ -20021,6 +23243,10 @@
             "maxLength": 128,
             "description": "Your idempotency key, at most 128 characters. A repeat returns the original call with `idempotent_replay: true` and places no new call. The key space is shared with `POST /calls/start` on the same account.",
             "example": "lead-88231-attempt-1"
+          },
+          "test_version_id": {
+            "type": "string",
+            "description": "Call this test version (`version_id` from `POST /ivr-flows/{flowId}/test-version`) instead of the published version. The call is billed as usual and marked `is_test: true` in the webhook. Use a new `client_reference_id` for each test."
           }
         }
       },
@@ -20061,8 +23287,11 @@
             "format": "uuid"
           },
           "flow_version": {
-            "type": "integer",
-            "description": "Published version the call runs."
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Published version the call runs. `null` when you sent `test_version_id`."
           },
           "client_reference_id": {
             "type": [
@@ -20208,11 +23437,11 @@
               "integer",
               "null"
             ],
-            "description": "Version the call ran."
+            "description": "Published version the call ran. `null` on a test call."
           },
           "is_test": {
             "type": "boolean",
-            "description": "`true` for test calls placed from the dashboard on the unpublished draft."
+            "description": "`true` for test calls on an unpublished draft, placed from the dashboard or with `test_version_id`."
           },
           "outcome": {
             "type": [
@@ -25417,6 +28646,370 @@
                   "$ref": "#/components/schemas/IvrLeadField"
                 },
                 "description": "Lead fields of the published version (its Start block)."
+              }
+            }
+          }
+        ]
+      },
+      "IvrContent": {
+        "description": "What a block says: a text line in the flow's voice, or an uploaded recording.",
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "text"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "text"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "The line. May hold variables like `{{lead.amount}}`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "s3Key"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "audio"
+              },
+              "s3Key": {
+                "type": "string",
+                "maxLength": 512,
+                "description": "The `s3Key` of a confirmed recording on your account, exactly as you got it."
+              }
+            }
+          }
+        ]
+      },
+      "IvrGraph": {
+        "type": "object",
+        "required": [
+          "version",
+          "nodes",
+          "edges"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1
+          },
+          "nodes": {
+            "type": "array",
+            "maxItems": 200,
+            "description": "The blocks. The fields of each block type are listed in the IVR Flow JSON Reference.",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "type"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "Unique in the flow."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "start",
+                    "say",
+                    "menu",
+                    "fetch",
+                    "end",
+                    "ai_agent"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "Every block except Start. Must be a slug of at most 32 characters to publish."
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "edges": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "exit",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "ID of the block the arrow leaves."
+                },
+                "exit": {
+                  "type": "string",
+                  "enum": [
+                    "next",
+                    "success",
+                    "failed",
+                    "done",
+                    "no_input",
+                    "invalid",
+                    "0",
+                    "1",
+                    "2",
+                    "3",
+                    "4",
+                    "5",
+                    "6",
+                    "7",
+                    "8",
+                    "9",
+                    "*",
+                    "#"
+                  ]
+                },
+                "to": {
+                  "type": "string",
+                  "description": "ID of the block it leads to."
+                }
+              }
+            }
+          }
+        },
+        "description": "An IVR flow. See the IVR Flow JSON Reference for every block, field and rule."
+      },
+      "IvrLayout": {
+        "type": "object",
+        "description": "Where each block sits on the dashboard canvas, by block ID.",
+        "additionalProperties": {
+          "type": "object",
+          "required": [
+            "x",
+            "y"
+          ],
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "IvrFlowProblem": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "For example `EXIT_NOT_CONNECTED`. The IVR Flow JSON Reference lists them all."
+          },
+          "message": {
+            "type": "string"
+          },
+          "nodeId": {
+            "type": "string",
+            "description": "The block, when the problem belongs to one."
+          },
+          "exit": {
+            "type": "string"
+          },
+          "variable": {
+            "type": "string"
+          }
+        }
+      },
+      "IvrProblemsErrorResponse": {
+        "type": "object",
+        "required": [
+          "success",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/IvrFlowProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "IvrFlowSettings": {
+        "type": "object",
+        "properties": {
+          "maxCallSecs": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 1800,
+            "description": "Call time limit in seconds. Applies to every call that starts after you save it, without publishing."
+          },
+          "gapMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500,
+            "description": "Pause between the pieces of a spoken line, in milliseconds."
+          },
+          "maxSteps": {
+            "type": "integer",
+            "readOnly": true,
+            "description": "Always 200. Ignored when you send it."
+          }
+        }
+      },
+      "IvrFlowDraft": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "language",
+          "voiceId",
+          "voiceModel",
+          "settings",
+          "publishedVersionId",
+          "createdAt",
+          "updatedAt",
+          "draftGraph",
+          "validation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "voiceId": {
+            "type": "string"
+          },
+          "voiceModel": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "premium"
+            ],
+            "description": "Voice model of the draft."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/IvrFlowSettings"
+          },
+          "publishedVersionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "ID of the published version."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the flow was created."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the draft was last saved. Send it back as `updatedAt` when you save. Publishing does not change it."
+          },
+          "draftGraph": {
+            "type": "object",
+            "required": [
+              "graph",
+              "layout"
+            ],
+            "properties": {
+              "graph": {
+                "$ref": "#/components/schemas/IvrGraph"
+              },
+              "layout": {
+                "$ref": "#/components/schemas/IvrLayout"
+              }
+            },
+            "description": "The draft. Fetch header values are masked: each header is `{ key, encryptedValue: \"••••••\" }`. Turn it into `{ key, keep: true }` before you save."
+          },
+          "validation": {
+            "type": "object",
+            "required": [
+              "errors",
+              "variablesByNode"
+            ],
+            "properties": {
+              "errors": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/IvrFlowProblem"
+                },
+                "description": "What has to be fixed before publishing."
+              },
+              "variablesByNode": {
+                "type": "object",
+                "description": "The variables each block can use, by block ID.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "A flow as the authoring endpoints return it. Its fields are camelCase."
+      },
+      "IvrFlowDraftWithWarnings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/IvrFlowDraft"
+          },
+          {
+            "type": "object",
+            "required": [
+              "warnings"
+            ],
+            "properties": {
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/IvrFlowProblem"
+                },
+                "description": "Problems with AI agent blocks. `AI_AGENT_NOT_FOUND`: publishing will be refused. `AI_AGENT_LANGUAGE`: the agent speaks another language; does not block."
               }
             }
           }

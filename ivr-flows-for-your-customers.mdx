@@ -1,0 +1,57 @@
+---
+title: "Building IVR Flows for Your Own Customers"
+description: "What to check in your own system when one Vocobase account holds the IVR flows of many customers"
+---
+
+# Building IVR Flows for Your Own Customers
+
+You can put IVR flows inside your own product and let your customers build them, using the [authoring endpoints](/ivr-flow-authoring). This page lists what your system has to take care of.
+
+<Info>
+  IVR Flows is enabled per account. Contact Vocobase to turn it on.
+</Info>
+
+<Warning>
+  **One API key sees every flow on your account.** Vocobase does not know which of your customers owns which flow. Keeping them apart is your system's job.
+</Warning>
+
+## Keep your own record
+
+When you create a flow, store its ID next to your customer's ID. Do the same for recordings, agents, phone numbers and connections.
+
+On every request from a customer, look up the ID in your record **before** you call Vocobase. If it isn't theirs, answer "not found". `X-End-Customer-Id` does not do this for you: it only shares out the [rate limits](/ivr-flow-authoring#x-end-customer-id).
+
+Call Vocobase from your server only. Never put the API key in a browser or an app.
+
+## Check the IDs inside a request too
+
+A flow can point at other things on your account. Vocobase checks that they are on your account, not that they belong to the same customer. Check these before you pass a request on:
+
+| Where | ID to check |
+|---|---|
+| URL | The flow ID, and the `audioId` when you confirm an upload |
+| Save the draft | `agentId` of every AI agent block, `s3Key` of every recording, `voiceId` |
+| Place a call | `connection_id` and `from` |
+
+Without the `agentId` check, one customer could send calls to another customer's agent.
+
+## Don't pass lists and answers straight through
+
+- **Flows.** `GET /ivr-flows` returns the published flows of all your customers. Filter it by your record, or don't show it at all. Never send flow, agent or recording IDs of one customer to another.
+- **Voices.** `GET /ivr-flows/voices` includes every voice cloned on your account (`is_cloned: true`). Show a cloned voice only to the customer it belongs to.
+- **Prices.** `GET /ivr-flows/meta` has the prices **you** pay. Remove `price` if your customers pay you a different one.
+- **Webhooks.** Events for all flows can arrive at the same endpoint. Use `ivr.flow_id` to find the customer.
+
+## Show your own error messages
+
+Don't show our raw `message` to your customers. It is written for you, the account owner: it can name a phone number or a campaign, or tell the reader to contact Vocobase. Choose your own text by `code`, and log the original.
+
+- For `GRAPH_INVALID`, use the `code` and `nodeId` of each entry in `errors` to mark the block.
+- For `RATE_LIMITED`, ask the customer to wait a minute.
+- Flow names are unique across your whole account, so `NAME_TAKEN` can mean that another customer uses the name. Put something of your own in the name, such as your customer's ID, and keep the name they typed in your system.
+
+## Share the limits fairly
+
+Send `X-End-Customer-Id` with every authoring request, so that one busy customer doesn't use up the preview, publish and test limits of the others. See [Rate limits](/ivr-flow-authoring#rate-limits).
+
+Test calls are real calls billed to your account. Decide who may place them, how many, and to which numbers.
