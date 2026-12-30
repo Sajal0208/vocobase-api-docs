@@ -25101,7 +25101,7 @@
               },
               "max_key_description_chars": {
                 "type": "integer",
-                "example": 3000
+                "example": 7000
               },
               "max_key_name_chars": {
                 "type": "integer",
@@ -26161,7 +26161,7 @@
                 },
                 "description": {
                   "type": "string",
-                  "maxLength": 3000
+                  "maxLength": 7000
                 }
               }
             }
@@ -28202,7 +28202,7 @@
           "description": {
             "type": "string",
             "description": "Tells the model what to look for.",
-            "maxLength": 3000
+            "maxLength": 7000
           }
         }
       },
