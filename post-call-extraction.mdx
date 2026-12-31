@@ -23,7 +23,7 @@ Content-Type: application/json
     "prompt": "Analyze the conversation and extract the caller's intent, sentiment, and any commitments made.",
     "keys": [
       { "name": "interested", "type": "boolean", "description": "Did the user express interest in our offering?" },
-      { "name": "callback_at", "type": "datetime", "description": "ISO timestamp if the user requested a callback; null otherwise." },
+      { "name": "callback_time", "type": "datetime", "description": "ISO timestamp if the user requested a callback; null otherwise." },
       { "name": "outcome", "type": "string", "description": "One of: callback_requested, sale_made, not_interested, voicemail, no_answer." }
     ],
     "includeToolLogs": false
@@ -77,6 +77,8 @@ The current `extraction_enabled` value is returned on the agent object from
 | `date` | ISO 8601 date | `YYYY-MM-DD` |
 | `datetime` | ISO 8601 timestamp | `YYYY-MM-DDTHH:MM:SSZ` |
 
+The key name `callback_at` is reserved for platform use. Adding it to `keys` returns `400 VALIDATION_ERROR`, so pick another name, such as `callback_time`.
+
 Each configured key is returned in the extraction result. When a value cannot be found, Vocobase returns `null` for that key so accounts receive a consistent object shape.
 
 ## 2. Receive results in the webhook
@@ -95,7 +97,7 @@ After every completed call where the agent has an `extraction_config`, Vocobase 
       "status": "success",
       "values": {
         "interested": true,
-        "callback_at": "2026-05-01T15:00:00Z",
+        "callback_time": "2026-05-01T15:00:00Z",
         "outcome": "callback_requested"
       },
       "model": "vocobase-managed",
@@ -227,7 +229,7 @@ Content-Type: application/json
     "spreadsheet_id": "1BxiMVs0...",
     "columns": [
       { "header": "Outcome",     "value": "{{extraction.outcome}}" },
-      { "header": "Callback at", "value": "{{extraction.callback_at}}" },
+      { "header": "Callback time", "value": "{{extraction.callback_time}}" },
       { "header": "Interested",  "value": "{{extraction.interested}}" },
       { "header": "Caller",      "value": "{{caller_phone}}" }
     ]
@@ -253,7 +255,7 @@ Content-Type: application/json
   "toolFn": "append_row",
   "input": {
     "spreadsheet_id": "1BxiMVs0...",
-    "values": ["{{extraction.outcome}}", "{{extraction.callback_at}}", "{{extraction.interested}}"]
+    "values": ["{{extraction.outcome}}", "{{extraction.callback_time}}", "{{extraction.interested}}"]
   }
 }
 ```
